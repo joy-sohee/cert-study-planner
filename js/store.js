@@ -301,6 +301,7 @@
           correctAnswer: noteData.correctAnswer || '',
           myWrongAnswer: noteData.myWrongAnswer || '',
           keyPoint: noteData.keyPoint || '',
+          options: Array.isArray(noteData.options) ? noteData.options : [],
           wrongCount: Math.max(1, Number(noteData.wrongCount) || 1),
           mastery: noteData.mastery || 'review',
           source: noteData.source || '',
@@ -364,6 +365,9 @@
             if (item.formattedWrong && !existing.myWrongAnswer) {
               existing.myWrongAnswer = item.formattedWrong;
             }
+            if ((!Array.isArray(existing.options) || existing.options.length === 0) && Array.isArray(item.options) && item.options.length > 0) {
+              existing.options = item.options.map((o) => ({ ...o }));
+            }
             if (payload.sourceTag && !(existing.source || '').includes(payload.sourceTag)) {
               existing.source = existing.source ? `${existing.source}, ${payload.sourceTag}` : payload.sourceTag;
             }
@@ -380,6 +384,7 @@
           correctAnswer: item.formattedCorrect,
           myWrongAnswer: item.formattedWrong || '',
           keyPoint: item.keyPoint || '',
+          options: Array.isArray(item.options) ? item.options.map((o) => ({ ...o })) : [],
           wrongCount: 1,
           mastery: 'review',
           source: payload.sourceTag || 'Udemy',

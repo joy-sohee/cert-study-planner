@@ -69,6 +69,7 @@
     '선택이 옳습니다': { correct: true, selected: true },
     '정답': { correct: true, selected: false },
     '선택 수정': { correct: true, selected: false }, // Udemy KR translation of "Correct selection" (missed by user)
+    '올바른 선택': { correct: true, selected: false },
     '답변이 틀립니다': { correct: false, selected: true },
     '선택이 틀립니다': { correct: false, selected: true },
     'your answer is correct': { correct: true, selected: true },
@@ -81,6 +82,163 @@
 
   function normalizeMarker(line) {
     return (line || '').trim().toLowerCase().replace(/[:.!]+$/g, '').trim();
+  }
+
+  function parseOptExpHeader(line) {
+    const m = (line || '').trim().match(/^(?:설명|explanation)(?:\s*[:：]\s*(.*))?$/i);
+    if (!m) return null;
+    return { inline: (m[1] || '').trim() };
+  }
+
+  function isQuestionEndLine(line) {
+    return /(?:\?|？|:|\((?:select|choose)\s+[^)]+\)|(?:개\s*선택|고르시오)\.?)\s*$/i.test((line || '').trim());
+  }
+
+  function splitBlockExplanation(block) {
+    const overallMatch = block.match(/(?:^|\n)\s*(?:전반적인\s*설명|Overall\s+explanation)\s*[:：]?\s*(?=\n|$)/i);
+    if (overallMatch) {
+      const idx = overallMatch.index;
+      return {
+        bodyPart: block.slice(0, idx).trim(),
+        explanationPart: block.slice(idx + overallMatch[0].length).trim()
+      };
+    }
+
+    // Classic English Udemy fallback: a single trailing "Explanation" section with no per-option markers after it
+    const rawLines = block.split('\n').map((l) => l.trim()).filter(Boolean);
+    const expIndices = [];
+    rawLines.forEach((l, i) => {
+      if (parseOptExpHeader(l)) expIndices.push(i);
+    });
+    if (expIndices.length === 1) {
+      const expIdx = expIndices[0];
+      const isEnglishExp = /^explanation/i.test(rawLines[expIdx]);
+      const hasMarkerAfter = rawLines.slice(expIdx + 1).some((l) => Boolean(CHOICE_MARKERS[normalizeMarker(l)]));
+      if (isEnglishExp && !hasMarkerAfter && expIdx >= 2) {
+        const header = parseOptExpHeader(rawLines[expIdx]);
+        const rest = rawLines.slice(expIdx + 1);
+        if (header && header.inline) rest.unshift(header.inline);
+        return {
+          bodyPart: rawLines.slice(0, expIdx).join('\n'),
+          explanationPart: rest.join('\n').trim()
+        };
+      }
+    }
+
+    return { bodyPart: block.trim(), explanationPart: '' };
+  }
+
+  function parseQuestionBody(bodyPart) {
+    const bodyLines = (bodyPart || '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    if (bodyLines.length === 0) {
+      return { questionText: '', options: [] };
+    }
+
+    const firstMarkerIdx = bodyLines.findIndex((l) => Boolean(CHOICE_MARKERS[normalizeMarker(l)]));
+    const firstExpIdx = bodyLines.findIndex((l) => parseOptExpHeader(l) !== null);
+
+    let qEndIdx = 0;
+    if (bodyLines.length > 1) {
+      if (firstExpIdx >= 0 && (firstMarkerIdx < 0 || firstExpIdx < firstMarkerIdx)) {
+        // First option is a neutral choice followed directly by "설명"/"Explanation"
+        qEndIdx = firstExpIdx >= 2 ? firstExpIdx - 2 : 0;
+      } else if (firstMarkerIdx === 1) {
+        qEndIdx = 0;
+      } else if (firstMarkerIdx > 1) {
+        let foundQEnd = -1;
+        for (let j = firstMarkerIdx - 1; j >= 0; j--) {
+          if (isQuestionEndLine(bodyLines[j])) {
+            foundQEnd = j;
+            break;
+          }
+        }
+        qEndIdx = foundQEnd >= 0 ? foundQEnd : 0;
+      }
+    }
+
+    const questionText = bodyLines.slice(0, qEndIdx + 1).join('\n');
+    const choiceLines = bodyLines.slice(qEndIdx + 1);
+
+    const options = [];
+    let pendingMarker = null;
+    let currentOption = null;
+    let inExplanation = false;
+    let expBuffer = [];
+
+    function flushExplanation() {
+      if (currentOption && inExplanation) {
+        currentOption.explanation = expBuffer.join('\n').trim();
+      }
+      inExplanation = false;
+      expBuffer = [];
+    }
+
+    for (let i = 0; i < choiceLines.length; i++) {
+      const line = choiceLines[i];
+      const norm = normalizeMarker(line);
+      const marker = CHOICE_MARKERS[norm];
+
+      if (marker) {
+        flushExplanation();
+        pendingMarker = marker;
+        continue;
+      }
+
+      const expHeader = parseOptExpHeader(line);
+      if (expHeader !== null) {
+        if (inExplanation) {
+          // The last buffered line before this "설명" belongs to the next neutral option
+          if (expBuffer.length >= 1) {
+            const nextOptText = expBuffer.pop();
+            if (currentOption) {
+              currentOption.explanation = expBuffer.join('\n').trim();
+            }
+            const neutralOpt = {
+              text: nextOptText,
+              isCorrect: false,
+              wasSelected: false,
+              explanation: ''
+            };
+            options.push(neutralOpt);
+            currentOption = neutralOpt;
+          }
+          expBuffer = expHeader.inline ? [expHeader.inline] : [];
+          inExplanation = true;
+          continue;
+        }
+        if (currentOption) {
+          inExplanation = true;
+          expBuffer = expHeader.inline ? [expHeader.inline] : [];
+          continue;
+        }
+      }
+
+      if (/^(?:도메인|domain)\s*[:：]?$/i.test(line) && options.length >= 2) {
+        flushExplanation();
+        break;
+      }
+
+      if (inExplanation) {
+        expBuffer.push(line);
+      } else {
+        const opt = {
+          text: line,
+          isCorrect: pendingMarker ? pendingMarker.correct : false,
+          wasSelected: pendingMarker ? pendingMarker.selected : false,
+          explanation: ''
+        };
+        options.push(opt);
+        currentOption = opt;
+        pendingMarker = null;
+      }
+    }
+
+    flushExplanation();
+    return { questionText, options };
   }
 
   function extractKeyPoint(explanation, correctAnswers) {
@@ -296,46 +454,23 @@
       const isCorrect = statusLower === '정답' || statusLower === 'correct';
       const isSkipped = ['건너뜀', '생략됨', '미답변', 'skipped'].includes(statusLower);
 
-      // Split into Q+Choices part and Explanation part
-      const expSplit = block.split(/(?:^|\n)\s*(?:전반적인 설명|Overall explanation|Explanation(?=\s*\n))/i);
-      const bodyPart = (expSplit[0] || '').trim();
-      const explanationPart = expSplit.length > 1 ? expSplit.slice(1).join('\n').trim() : '';
+      // Split into Q+Choices part and Overall Explanation part (preserving per-option "설명"/"Explanation")
+      const { bodyPart, explanationPart } = splitBlockExplanation(block);
+      const { questionText, options } = parseQuestionBody(bodyPart);
 
-      const bodyLines = bodyPart
-        .split('\n')
-        .map((l) => l.trim())
-        .filter(Boolean);
+      const correctAnswers = options.filter((o) => o.isCorrect).map((o) => o.text);
+      const wrongSelected = options.filter((o) => !o.isCorrect && o.wasSelected).map((o) => o.text);
+      const missedCorrect = options.filter((o) => o.isCorrect && !o.wasSelected).map((o) => o.text);
 
-      const questionText = bodyLines[0] || '';
-      const choiceLines = bodyLines.slice(1);
+      const fallbackExp =
+        explanationPart ||
+        options
+          .filter((o) => o.isCorrect && o.explanation)
+          .map((o) => o.explanation)
+          .join('\n');
 
-      const correctAnswers = [];
-      const wrongSelected = [];
-      const missedCorrect = [];
-      let pendingMarker = null;
-
-      for (let i = 0; i < choiceLines.length; i++) {
-        const line = choiceLines[i];
-        const norm = normalizeMarker(line);
-        if (CHOICE_MARKERS[norm]) {
-          pendingMarker = CHOICE_MARKERS[norm];
-          continue;
-        }
-        if (pendingMarker) {
-          if (pendingMarker.correct) {
-            correctAnswers.push(line);
-            if (!pendingMarker.selected) {
-              missedCorrect.push(line);
-            }
-          } else if (pendingMarker.selected) {
-            wrongSelected.push(line);
-          }
-          pendingMarker = null;
-        }
-      }
-
-      const domainId = classifyDomain(exam, questionText, correctAnswers, explanationPart);
-      const keyPoint = extractKeyPoint(explanationPart, correctAnswers);
+      const domainId = classifyDomain(exam, questionText, correctAnswers, fallbackExp);
+      const keyPoint = extractKeyPoint(fallbackExp, correctAnswers);
       const matchedNote = !isCorrect ? findMatchingWrongNote(exam, questionText, correctAnswers) : null;
 
       // Format clean answer & wrong-answer strings
@@ -353,6 +488,7 @@
         isCorrect,
         isSkipped,
         question: questionText,
+        options,
         correctAnswers,
         wrongSelected,
         missedCorrect,

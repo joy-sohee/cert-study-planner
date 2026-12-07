@@ -1159,7 +1159,7 @@ Domain 4 · 통합 및 관리, 20</textarea>
     if (res.dumpRecorded) msgParts.push(`덤프 ${summary.correctCount}/${summary.total}(${summary.accuracyPct}%) 기록`);
     if (res.added > 0) msgParts.push(`신규 오답 ${res.added}건 등록`);
     if (res.incremented > 0) msgParts.push(`기존 오답 ${res.incremented}건 +1${res.promotedDouble > 0 ? `(🔥 2중 오답 ${res.promotedDouble}건 승격!)` : ''}`);
-    msgParts.push('🎙️ 취약점 팟캐스트 자동 업데이트!');
+    msgParts.push('🎙️ NotebookLM 취약점 소스 자동 업데이트!');
     showToast(`✅ 반영 완료: ${msgParts.join(' · ')}`, 'success');
   }
 

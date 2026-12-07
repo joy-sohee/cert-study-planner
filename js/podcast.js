@@ -1,35 +1,22 @@
 // js/podcast.js
-// Real-time Weakness Analyzer, 2-Host Conversational Podcast Script Generator & Dual-Voice Web Speech Audio Player
+// Real-time Weakness Analyzer & Google NotebookLM Deep Briefing Source + Custom Prompt Generator
 
 (function (global) {
   'use strict';
 
   const listeners = new Set();
 
-  const playerState = {
+  const studioState = {
     mode: 'focus', // 'focus' | 'allReview' | 'brief'
-    rate: 1.05,
-    playing: false,
-    paused: false,
-    currentLineIdx: -1,
     episode: null,
     lastDataSignature: '',
     autoUpdatedAt: ''
   };
 
-  let availableVoices = [];
-  let speakWatchdog = null;
-
-  function loadVoices() {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      availableVoices = window.speechSynthesis.getVoices() || [];
-    }
-  }
-
   function emit() {
     listeners.forEach((fn) => {
       try {
-        fn(playerState);
+        fn(studioState);
       } catch (e) {
         console.error('Podcast listener error:', e);
       }
@@ -42,18 +29,18 @@
   }
 
   function getState() {
-    return playerState;
+    return studioState;
   }
 
   function computeDataSignature(exam) {
     if (!exam) return '';
     const notesSig = (exam.wrongNotes || [])
-      .map((n) => `${n.id}:${n.wrongCount}:${n.mastery}:${n.domainId}:${(n.myWrongAnswer || '').length}`)
+      .map((n) => `${n.id}:${n.wrongCount}:${n.mastery}:${n.domainId}:${(n.question || '').length}:${(n.correctAnswer || '').length}:${(n.myWrongAnswer || '').length}:${(n.keyPoint || '').length}`)
       .join('|');
     const dumpsSig = (exam.practiceTests || [])
       .map((t) => `${t.id}:${(t.rounds || []).join(',')}`)
       .join('|');
-    return `${exam.id}#${playerState.mode}#${notesSig}#${dumpsSig}`;
+    return `${exam.id}#${studioState.mode}#${exam.targetDateTime || ''}#${exam.targetPassRate || 90}#${notesSig}#${dumpsSig}`;
   }
 
   // ==================== 1. WEAKNESS ANALYSIS ENGINE ====================
@@ -134,7 +121,7 @@
         id: 'memorize',
         title: '정확한 명칭(Role · API · 프로퍼티) 암기',
         count: apiRoleNotes.length,
-        advice: '스펠링 하나 차이로 갈리는 핵심 명칭은 이동 중 팟캐스트 반복 청취와 플래시카드로 고착화하세요.'
+        advice: '스펠링 하나 차이로 갈리는 핵심 명칭은 팟캐스트 반복 청취와 플래시카드로 고착화하세요.'
       });
     }
 
@@ -161,32 +148,17 @@
     };
   }
 
-  // Clean text for natural Korean TTS pronunciation
-  function cleanForSpeech(str) {
-    return String(str || '')
-      .replace(/`([^`]+)`/g, ' $1 ')
-      .replace(/\s+/g, ' ')
-      .trim();
-  }
-
   function cleanCodeDisplay(str) {
-    return String(str || '').replace(/`/g, '').trim();
+    return String(str || '').replace(/`/g, '').replace(/\s+/g, ' ').trim();
   }
 
-  // ==================== 2. 2-HOST PODCAST SCRIPT GENERATOR ====================
-  function generateEpisode(exam, modeOverride) {
-    const mode = modeOverride || playerState.mode || 'focus';
-    const analysis = analyzeWeaknesses(exam);
-    const { stats, weakDomains, patterns, prioritizedNotes } = analysis;
-    const cd = global.CertUtils.getCountdownParts(exam.targetDateTime);
-    const targetRate = exam.targetPassRate || 90;
+  function getModeLabel(mode) {
+    if (mode === 'brief') return '시험 직전 초압축 브리핑';
+    if (mode === 'allReview') return '미암기 오답 전체 총정리';
+    return '최우선 취약점 집중 공략';
+  }
 
-    const domainMap = {};
-    (exam.domains || []).forEach((d, idx) => {
-      domainMap[d.id] = { ...d, number: d.number || idx + 1 };
-    });
-
-    // Pick which notes to feature in this episode based on mode
+  function selectNotesForMode(prioritizedNotes, mode) {
     let selectedNotes = [];
     if (mode === 'brief') {
       selectedNotes = prioritizedNotes.filter((n) => n.mastery !== 'mastered').slice(0, 5);
@@ -195,341 +167,205 @@
       selectedNotes = prioritizedNotes.filter((n) => n.mastery !== 'mastered');
       if (selectedNotes.length === 0) selectedNotes = prioritizedNotes.slice(0, 10);
     } else {
-      // 'focus' mode: ALL double wrongs + top unmastered from weakest domains (up to 8~10 cards)
+      // 'focus' mode: ALL double wrongs + top unmastered from weakest domains (up to 10 cards)
       const doubles = prioritizedNotes.filter((n) => (n.wrongCount || 1) >= 2);
       const others = prioritizedNotes.filter((n) => (n.wrongCount || 1) < 2 && n.mastery !== 'mastered');
       const targetLen = Math.max(6, doubles.length + 3);
       selectedNotes = doubles.concat(others).slice(0, Math.min(10, targetLen));
       if (selectedNotes.length === 0) selectedNotes = prioritizedNotes.slice(0, 6);
     }
+    return selectedNotes;
+  }
+
+  // ==================== 2. GOOGLE NOTEBOOKLM PROMPT & SOURCE GENERATOR ====================
+  function buildNotebookLmPrompt(exam) {
+    if (!exam) return '';
+    const cd = global.CertUtils.getCountdownParts(exam.targetDateTime);
+    const targetRate = exam.targetPassRate || 90;
+    const examName = exam.fullName && exam.fullName !== exam.title
+      ? `${exam.title} (${exam.fullName})`
+      : exam.title;
+
+    return [
+      `한국어 2인 전문가 대담 형식으로 [${examName}] 시험 합격 대비 오답 집중 팟캐스트를 진행해 주세요. (현재 시험일까지 ${cd.dDayLabel})`,
+      '',
+      '[진행 역할 & 톤]',
+      '- 진행자 A(학습 페이스메이커): 응시자 입장에서 헷갈리는 포인트를 짚고 질문을 던지며 흐름을 이끕니다.',
+      '- 진행자 B(시니어 자격증 코치): 정답의 근거, 함정 오답과의 결정적 차이, 실전 소거법을 명쾌하게 해설합니다.',
+      '',
+      '[에피소드 구성 지침]',
+      `1. 오프닝(30초): 현재 ${cd.dDayLabel}, 덤프 평균 정답률과 목표 합격선(${targetRate}%)의 차이, 그리고 취약 영역 위험도 랭킹 1~2순위를 먼저 브리핑해 주세요.`,
+      `2. 2중 오답 집중 해부: 소스에서 '🔥 2중 오답' 또는 오답 횟수가 높은 문항부터 최우선으로 깊게 다뤄 주세요. 각 문항마다 [질문 핵심 → 내가 고른 함정 오답이 왜 틀렸는지 → 정답이 맞는 이유 → 한 줄 암기 공식] 순서로 설명해 주세요.`,
+      '3. 영문 기술 용어 발음: API, 메서드, Role, 테이블명, 프로퍼티 등 영어 원문 용어는 정확히 영어로 발음하되 개념은 자연스러운 한국어로 풀어 주세요.',
+      '4. 마무리 스피드 리콜(1분): 마지막에 핵심 문항 3~5개를 빠르게 질문하고 1초 쉬었다가 정답과 함정 포인트를 복창하며 마무리해 주세요.'
+    ].join('\n');
+  }
+
+  function buildNotebookLmSource(exam, modeOverride, precomputedAnalysis) {
+    if (!exam) return '';
+    const mode = modeOverride || studioState.mode || 'focus';
+    const modeLabel = getModeLabel(mode);
+    const analysis = precomputedAnalysis || analyzeWeaknesses(exam);
+    const { stats, rankedDomains, patterns, prioritizedNotes } = analysis;
+    const selectedNotes = selectNotesForMode(prioritizedNotes, mode);
+
+    const cd = global.CertUtils.getCountdownParts(exam.targetDateTime);
+    const targetRate = exam.targetPassRate || 90;
+    const nowText = new Date().toLocaleString('ko-KR');
+
+    const domainMap = {};
+    (exam.domains || []).forEach((d, idx) => {
+      domainMap[d.id] = { ...d, number: d.number || idx + 1 };
+    });
 
     const lines = [];
-    const addLine = (speaker, chapter, text, noteId) => {
-      lines.push({
-        index: lines.length,
-        speaker, // 'hostA' (지수 - 진행자) | 'hostB' (민준 - 전문가)
-        speakerName: speaker === 'hostA' ? '지수 (진행자)' : '민준 (해설 코치)',
-        chapter,
-        text,
-        speechText: cleanForSpeech(text),
-        noteId: noteId || null
-      });
-    };
+    lines.push(`# [${exam.badge || 'CERT'}] ${exam.title} — NotebookLM 심층 취약점 브리핑`);
+    lines.push('');
+    lines.push(`- **자격증:** ${exam.fullName || exam.title}`);
+    lines.push(`- **시험 D-Day:** ${cd.dDayLabel} (${global.CertUtils.formatTargetDateTime(exam.targetDateTime) || exam.targetDateTime || '-'})`);
+    lines.push(`- **브리핑 모드:** ${modeLabel}`);
+    lines.push(`- **생성 시각:** ${nowText}`);
+    lines.push('');
 
-    // --- CHAPTER 1: 오프닝 & 현재 성적 브리핑 ---
-    const modeLabel =
-      mode === 'brief'
-        ? '시험 직전 1분 초압축 브리핑'
-        : mode === 'allReview'
-        ? '미암기 오답 전체 총정리'
-        : '최우선 취약점 집중 공략';
-
-    addLine(
-      'hostA',
-      '오프닝 브리핑',
-      `안녕하세요! ${exam.title} 합격 메이트, 오답 팟캐스트입니다. 현재 시험까지 ${cd.dDayLabel} 남았고요, 오늘은 '${modeLabel}' 에피소드로 준비했습니다.`
-    );
-
-    const dumpStatusText =
-      stats.avgDumpPct !== null
-        ? `현재 덤프 평균 정답률은 ${stats.avgDumpPct}%로 목표 합격선 ${targetRate}%${stats.avgDumpPct >= targetRate ? '을 이미 넘겼습니다! 끝까지 방심하지 말고' : `까지 ${(targetRate - stats.avgDumpPct).toFixed(1)}%포인트 남았습니다.`} 지금 누적된 오답은 총 ${stats.totalWrongNotes}문항, 그중 최우선 2중 오답은 ${stats.doubleWrongCount}건입니다.`
-        : `현재 누적된 핵심 오답은 총 ${stats.totalWrongNotes}문항이고, 최우선 2중 오답은 ${stats.doubleWrongCount}건입니다. 덤프 점수를 기록하거나 유데미 풀이를 붙여넣으면 매번 최신 데이터로 이 방송이 자동 업데이트됩니다.`;
-
-    addLine('hostB', '오프닝 브리핑', `반갑습니다 민준입니다. ${dumpStatusText}`);
-
-    // --- CHAPTER 2: 취약 영역 & 실수 패턴 진단 ---
-    if (weakDomains.length > 0) {
-      const top1 = weakDomains[0];
-      const top2 = weakDomains[1];
-      const topMsg = top2
-        ? `데이터를 분석해 보니 지금 가장 집중해야 할 취약 영역 1순위는 출제 비중 ${top1.weight}%인 '영역 ${top1.number}, ${top1.name}'입니다. 오답이 ${top1.totalNotes}건${top1.doubleWrongCount > 0 ? `(2중 오답 ${top1.doubleWrongCount}건)` : ''} 쌓여 있어요. 이어서 2순위는 '영역 ${top2.number}, ${top2.name}'입니다.`
-        : `현재 가장 집중해야 할 영역은 출제 비중 ${top1.weight}%인 '영역 ${top1.number}, ${top1.name}'이며 오답 ${top1.totalNotes}건이 집중되어 있습니다.`;
-      addLine('hostA', '취약 영역 진단', topMsg);
-
-      if (patterns.length > 0) {
-        const pSummary = patterns
-          .slice(0, 2)
-          .map((p) => `${p.title}(${p.count}건)`)
-          .join('과 ');
-        addLine(
-          'hostB',
-          '취약 영역 진단',
-          `실수 패턴을 보면 특히 ${pSummary} 비중이 높습니다. ${patterns[0].advice} 바로 핵심 문제부터 짚어볼게요!`
-        );
-      }
+    lines.push('## 1. 현재 성적 및 합격선 진단');
+    if (stats.avgDumpPct !== null) {
+      const gap = (targetRate - stats.avgDumpPct).toFixed(1);
+      const statusTxt =
+        stats.avgDumpPct >= targetRate
+          ? `목표 합격선(${targetRate}%) 이상 도달 (+${Math.abs(Number(gap)).toFixed(1)}%p 여유)`
+          : `목표 합격선(${targetRate}%)까지 ${gap}%p 추가 향상 필요`;
+      lines.push(`- **덤프 평균 정답률:** ${stats.avgDumpPct}% (${statusTxt})`);
     } else {
-      addLine('hostA', '취약 영역 진단', '아직 등록된 오답이 없습니다. 유데미 풀이를 붙여넣거나 오답을 추가하면 맞춤형 취약점 분석이 바로 생성됩니다!');
+      lines.push(`- **덤프 평균 정답률:** 미기록 (목표 합격선 ${targetRate}%)`);
     }
+    lines.push(`- **덤프 진행 현황:** 총 ${stats.totalTestsCount}세트 중 ${stats.recordedTestsCount}세트 응시 (목표 달성 ${stats.passedTestsCount}세트)`);
+    lines.push(`- **누적 오답 노트:** 총 ${stats.totalWrongNotes}문항 (🔥 2중 이상 반복 오답 ${stats.doubleWrongCount}건 · 암기 완료 ${stats.masteredCount}건 / 암기율 ${stats.masteryPct}%)`);
+    lines.push(`- **이번 브리핑 선별 문항:** ${selectedNotes.length}문항`);
+    lines.push('');
 
-    // --- CHAPTER 3: 핵심 취약 오답 딥다이브 ---
-    selectedNotes.forEach((note, idx) => {
-      const dom = domainMap[note.domainId];
-      const domLabel = dom ? `영역 ${dom.number}` : '핵심 영역';
-      const isDouble = (note.wrongCount || 1) >= 2;
-      const cleanAns = cleanCodeDisplay(note.correctAnswer);
-      const cleanWrong = cleanCodeDisplay(note.myWrongAnswer);
-      const cleanKey = cleanCodeDisplay(note.keyPoint);
+    lines.push('## 2. 취약 영역 위험도 랭킹');
+    if (rankedDomains.length > 0) {
+      lines.push('| 순위 | 영역 | 출제 비중 | 누적 오답 | 미암기 | 2중 오답 | 위험도 | 상태 |');
+      lines.push('| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |');
+      rankedDomains.forEach((d, idx) => {
+        const sevLabel =
+          d.severity === 'critical'
+            ? '🔴 집중 보완'
+            : d.severity === 'warning'
+            ? '🟠 주의'
+            : d.severity === 'watch'
+            ? '🔵 점검'
+            : '🟢 양호';
+        lines.push(
+          `| ${idx + 1} | 영역 ${d.number}. ${cleanCodeDisplay(d.name)} | ${d.weight}% | ${d.totalNotes}건 | ${d.unmasteredCount}건 | ${d.doubleWrongCount}건 | ${d.riskScore} | ${sevLabel} |`
+        );
+      });
+    } else {
+      lines.push('- 등록된 시험 영역 정보가 없습니다.');
+    }
+    lines.push('');
 
-      if (mode === 'brief') {
-        addLine(
-          'hostA',
-          '초압축 핵심 정리',
-          `${idx + 1}번, ${isDouble ? `주의! ${note.wrongCount}중 오답입니다. ` : ''}${cleanCodeDisplay(note.question)}`,
-          note.id
-        );
-        addLine(
-          'hostB',
-          '초압축 핵심 정리',
-          `정답은 ${cleanAns}입니다.${cleanWrong ? ` 헷갈렸던 ${cleanWrong}와 절대 혼동하지 마세요.` : ''}${cleanKey ? ` 포인트: ${cleanKey}` : ''}`,
-          note.id
-        );
-      } else {
-        const introTag = isDouble
-          ? `🔥 최우선 ${note.wrongCount}중 오답입니다! ${domLabel} 문제예요.`
-          : `${idx + 1}번째 핵심 취약 문항, ${domLabel}입니다.`;
-        addLine(
-          'hostA',
-          isDouble ? '🔥 2중 오답 집중 해부' : '취약 오답 딥다이브',
-          `${introTag} 질문은 "${cleanCodeDisplay(note.question)}" 인데요.${cleanWrong ? ` 여기서 '${cleanWrong}' 쪽으로 헷갈리기 정말 쉬웠죠?` : ' 어떤 게 정확한 정답일까요?'}`,
-          note.id
-        );
+    lines.push('## 3. 실수 패턴 정밀 진단');
+    if (patterns.length > 0) {
+      patterns.forEach((p, idx) => {
+        lines.push(`${idx + 1}. **${p.title} (${p.count}문항)**`);
+        lines.push(`   - 처방: ${p.advice}`);
+      });
+    } else {
+      lines.push('- 아직 누적된 오답 패턴이 충분하지 않습니다. 오답이 쌓이면 함정 보기/복수 선택/명칭 암기 패턴이 자동 분석됩니다.');
+    }
+    lines.push('');
 
-        let explainText = `정확한 정답은 '${cleanAns}'입니다.`;
-        if (cleanWrong) {
-          explainText += ` 앞서 선택했던 '${cleanWrong}'은 대표적인 함정 보기예요.`;
-        }
-        if (cleanKey) {
-          explainText += ` 꼭 기억할 한 줄 포인트! ${cleanKey}`;
-        }
-        addLine(
-          'hostB',
-          isDouble ? '🔥 2중 오답 집중 해부' : '취약 오답 딥다이브',
-          explainText,
-          note.id
-        );
-      }
-    });
-
-    // --- CHAPTER 4: 초고속 30초 리콜 & 클로징 ---
+    lines.push(`## 4. 선택된 핵심 오답 문항 심층 분석 (${selectedNotes.length}문항)`);
     if (selectedNotes.length > 0) {
-      const topRecap = selectedNotes
-        .slice(0, 4)
-        .map((n, i) => `${i + 1}번 ${cleanCodeDisplay(n.correctAnswer)}`)
-        .join(', ');
-      addLine(
-        'hostA',
-        '마무리 리콜 퀴즈',
-        `마지막으로 오늘 꼭 머릿속에 박아둘 핵심 정답만 빠르게 복창해 볼까요? ${topRecap}!`
-      );
+      selectedNotes.forEach((note, idx) => {
+        const dom = domainMap[note.domainId];
+        const domLabel = dom ? `영역 ${dom.number}. ${cleanCodeDisplay(dom.name)}` : '핵심 영역';
+        const wrongCount = note.wrongCount || 1;
+        const priorityTag = wrongCount >= 2 ? `🔥 ${wrongCount}중 오답 (최우선 집중)` : `${wrongCount}회 오답`;
+        const masteryTag = note.mastery === 'mastered' ? '암기 완료' : '미암기';
+
+        lines.push(`### 문항 ${idx + 1}. [${domLabel}] ${priorityTag} · ${masteryTag}`);
+        lines.push(`- **질문:** ${cleanCodeDisplay(note.question)}`);
+        lines.push(`- **정답:** ${cleanCodeDisplay(note.correctAnswer)}`);
+        if ((note.myWrongAnswer || '').trim()) {
+          lines.push(`- **내가 고른 함정 오답:** ${cleanCodeDisplay(note.myWrongAnswer)}`);
+        }
+        if ((note.keyPoint || '').trim()) {
+          lines.push(`- **핵심 암기 포인트:** ${cleanCodeDisplay(note.keyPoint)}`);
+        }
+        if ((note.source || '').trim()) {
+          lines.push(`- **출처:** ${cleanCodeDisplay(note.source)}`);
+        }
+        lines.push(`- **오답 횟수:** ${wrongCount}회`);
+        lines.push('');
+      });
+    } else {
+      lines.push('- 현재 등록된 오답 문항이 없습니다. 유데미 풀이를 붙여넣거나 오답을 등록하면 맞춤형 딥다이브 소스가 자동 생성됩니다.');
+      lines.push('');
     }
 
-    addLine(
-      'hostB',
-      '마무리 리콜 퀴즈',
-      `훌륭합니다! 다음 모의고사나 유데미 문제를 풀고 결과를 붙여넣으면, 새로운 취약점을 반영해 다음 에피소드를 자동으로 업데이트해 둘게요. ${exam.title} 합격 파이팅입니다!`
-    );
+    if (selectedNotes.length > 0) {
+      lines.push('## 5. 마무리 스피드 리콜 퀴즈용 정답표');
+      selectedNotes.slice(0, 6).forEach((note, idx) => {
+        const qShort = cleanCodeDisplay(note.question);
+        const qPreview = qShort.length > 85 ? `${qShort.slice(0, 82)}...` : qShort;
+        const trap = (note.myWrongAnswer || '').trim() ? ` (함정: ${cleanCodeDisplay(note.myWrongAnswer)})` : '';
+        lines.push(`${idx + 1}. **Q:** ${qPreview} → **정답:** ${cleanCodeDisplay(note.correctAnswer)}${trap}`);
+      });
+      lines.push('');
+    }
 
-    const totalChars = lines.reduce((sum, l) => sum + l.speechText.length, 0);
-    const estSeconds = Math.max(30, Math.round((totalChars / 5.2) / (playerState.rate || 1.0)));
+    return lines.join('\n');
+  }
 
-    const chapters = [];
-    lines.forEach((l) => {
-      if (!chapters.length || chapters[chapters.length - 1].title !== l.chapter) {
-        chapters.push({ title: l.chapter, startIdx: l.index });
-      }
-    });
+  function generateEpisode(exam, modeOverride) {
+    const mode = modeOverride || studioState.mode || 'focus';
+    const analysis = analyzeWeaknesses(exam);
+    const selectedNotes = selectNotesForMode(analysis.prioritizedNotes, mode);
+    const cd = global.CertUtils.getCountdownParts(exam.targetDateTime);
+    const modeLabel = getModeLabel(mode);
+    const notebookPrompt = buildNotebookLmPrompt(exam);
+    const notebookSource = buildNotebookLmSource(exam, mode, analysis);
 
     return {
       examId: exam.id,
       examTitle: exam.title,
+      examBadge: exam.badge || 'CERT',
+      dDayLabel: cd.dDayLabel,
       mode,
       modeLabel,
       generatedAt: new Date().toISOString(),
-      estSeconds,
       featuredCount: selectedNotes.length,
       analysis,
-      chapters,
-      lines
+      selectedNotes,
+      notebookPrompt,
+      notebookSource
     };
   }
 
   function ensureFreshEpisode(exam, force) {
     const sig = computeDataSignature(exam);
-    if (force || !playerState.episode || playerState.lastDataSignature !== sig) {
-      const wasUpdated = Boolean(playerState.lastDataSignature && playerState.lastDataSignature !== sig);
-      stop(true);
-      playerState.episode = generateEpisode(exam, playerState.mode);
-      playerState.lastDataSignature = sig;
-      playerState.autoUpdatedAt = playerState.episode.generatedAt;
+    if (force || !studioState.episode || studioState.lastDataSignature !== sig) {
+      const wasUpdated = Boolean(studioState.lastDataSignature && studioState.lastDataSignature !== sig);
+      studioState.episode = generateEpisode(exam, studioState.mode);
+      studioState.lastDataSignature = sig;
+      studioState.autoUpdatedAt = studioState.episode.generatedAt;
       emit();
-      return { episode: playerState.episode, updated: wasUpdated };
+      return { episode: studioState.episode, updated: wasUpdated };
     }
-    return { episode: playerState.episode, updated: false };
-  }
-
-  // ==================== 3. DUAL-VOICE WEB SPEECH AUDIO ENGINE ====================
-  function pickHostVoices() {
-    loadVoices();
-    const koVoices = availableVoices.filter((v) => /ko/i.test(v.lang));
-    if (koVoices.length >= 2) {
-      // Prefer Microsoft SunHi / Heami for Host A and InJoon for Host B if present
-      const female = koVoices.find((v) => /sunhi|heami|yuna|sora|female/i.test(v.name)) || koVoices[0];
-      const male = koVoices.find((v) => v !== female && /injoon|hyunsu|bongjin|minsu|male/i.test(v.name)) || koVoices.find((v) => v !== female) || koVoices[0];
-      return { hostA: female, hostB: male };
-    }
-    const single = koVoices[0] || availableVoices[0] || null;
-    return { hostA: single, hostB: single };
-  }
-
-  function speakLine(idx) {
-    if (!('speechSynthesis' in window)) {
-      global.CertUtils.showToast('이 브라우저에서는 음성 합성을 지원하지 않습니다. 대본을 복사해 사용해 주세요.', 'warning');
-      return;
-    }
-    const ep = playerState.episode;
-    if (!ep || idx < 0 || idx >= ep.lines.length) {
-      stop(false);
-      global.CertUtils.showToast('🎙️ 취약점 팟캐스트 재생을 완료했습니다!', 'success');
-      return;
-    }
-
-    if (speakWatchdog) {
-      clearTimeout(speakWatchdog);
-      speakWatchdog = null;
-    }
-
-    window.speechSynthesis.cancel();
-    playerState.currentLineIdx = idx;
-    playerState.playing = true;
-    playerState.paused = false;
-    emit();
-
-    const line = ep.lines[idx];
-    const voices = pickHostVoices();
-    const utter = new SpeechSynthesisUtterance(line.speechText);
-    utter.lang = 'ko-KR';
-    const voice = line.speaker === 'hostA' ? voices.hostA : voices.hostB;
-    if (voice) utter.voice = voice;
-
-    // Distinct pitch & subtle pace difference so 2 hosts sound clearly conversational even on single-voice OS
-    utter.rate = Math.max(0.7, Math.min(1.8, playerState.rate * (line.speaker === 'hostA' ? 1.0 : 0.98)));
-    utter.pitch = line.speaker === 'hostA' ? 1.07 : 0.91;
-
-    utter.onend = () => {
-      if (speakWatchdog) {
-        clearTimeout(speakWatchdog);
-        speakWatchdog = null;
-      }
-      if (playerState.playing && !playerState.paused && playerState.currentLineIdx === idx) {
-        speakLine(idx + 1);
-      }
-    };
-
-    utter.onerror = (ev) => {
-      if (ev && ev.error === 'interrupted') return;
-      if (ev && ev.error === 'canceled') return;
-      console.warn('TTS error:', ev);
-      playerState.playing = false;
-      playerState.paused = false;
-      emit();
-    };
-
-    window.speechSynthesis.speak(utter);
-  }
-
-  function playFrom(idx) {
-    const exam = global.CertStore.getActiveExam();
-    ensureFreshEpisode(exam, false);
-    const startIdx = typeof idx === 'number' && idx >= 0 ? idx : playerState.currentLineIdx >= 0 ? playerState.currentLineIdx : 0;
-    speakLine(startIdx);
-  }
-
-  function togglePlay() {
-    if (!('speechSynthesis' in window)) {
-      global.CertUtils.showToast('이 브라우저에서는 음성 재생을 지원하지 않습니다.', 'warning');
-      return;
-    }
-    const exam = global.CertStore.getActiveExam();
-    ensureFreshEpisode(exam, false);
-
-    if (playerState.playing && !playerState.paused) {
-      window.speechSynthesis.pause();
-      playerState.paused = true;
-      emit();
-    } else if (playerState.playing && playerState.paused) {
-      window.speechSynthesis.resume();
-      playerState.paused = false;
-      emit();
-    } else {
-      playFrom(playerState.currentLineIdx >= 0 ? playerState.currentLineIdx : 0);
-    }
-  }
-
-  function stop(silent) {
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.cancel();
-    }
-    playerState.playing = false;
-    playerState.paused = false;
-    playerState.currentLineIdx = -1;
-    if (!silent) emit();
-  }
-
-  function stepLine(delta) {
-    if (!playerState.episode) return;
-    const len = playerState.episode.lines.length;
-    const cur = playerState.currentLineIdx >= 0 ? playerState.currentLineIdx : 0;
-    const next = Math.max(0, Math.min(len - 1, cur + delta));
-    speakLine(next);
-  }
-
-  function setRate(rate) {
-    playerState.rate = Number(rate) || 1.0;
-    const exam = global.CertStore.getActiveExam();
-    if (playerState.episode) {
-      const totalChars = playerState.episode.lines.reduce((s, l) => s + l.speechText.length, 0);
-      playerState.episode.estSeconds = Math.max(30, Math.round((totalChars / 5.2) / playerState.rate));
-    }
-    if (playerState.playing && !playerState.paused && playerState.currentLineIdx >= 0) {
-      speakLine(playerState.currentLineIdx);
-    } else {
-      emit();
-    }
+    return { episode: studioState.episode, updated: false };
   }
 
   function setMode(mode) {
     if (!['focus', 'allReview', 'brief'].includes(mode)) return;
-    playerState.mode = mode;
+    studioState.mode = mode;
     const exam = global.CertStore.getActiveExam();
     ensureFreshEpisode(exam, true);
   }
 
-  function buildPlainTranscriptText() {
-    const ep = playerState.episode;
-    if (!ep) return '';
-    const header = [
-      `=== ${ep.examTitle} · 취약점 분석 오답 팟캐스트 (${ep.modeLabel}) ===`,
-      `생성 시각: ${new Date(ep.generatedAt).toLocaleString('ko-KR')}`,
-      `다루는 핵심 오답: ${ep.featuredCount}문항`,
-      ''
-    ];
-    let curChapter = '';
-    const body = [];
-    ep.lines.forEach((l) => {
-      if (l.chapter !== curChapter) {
-        curChapter = l.chapter;
-        body.push(`\n[${curChapter}]`);
-      }
-      body.push(`${l.speakerName}: ${l.text}`);
-    });
-    return header.concat(body).join('\n');
-  }
-
   function init() {
-    loadVoices();
-    if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-      window.speechSynthesis.onvoiceschanged = loadVoices;
-    }
+    // No-op: NotebookLM Studio generates sources on demand without browser TTS voices
   }
 
   global.CertPodcast = {
@@ -537,13 +373,9 @@
     getState,
     subscribe,
     analyzeWeaknesses,
+    buildNotebookLmPrompt,
+    buildNotebookLmSource,
     ensureFreshEpisode,
-    playFrom,
-    togglePlay,
-    stop,
-    stepLine,
-    setRate,
-    setMode,
-    buildPlainTranscriptText
+    setMode
   };
 })(window);

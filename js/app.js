@@ -12,7 +12,7 @@
     { id: 'dumps', label: '덤프 트래커', shortLabel: '덤프', icon: 'chart' },
     { id: 'wrongNotes', label: '오답 노트', shortLabel: '오답', icon: 'notes' },
     { id: 'flashcards', label: '플래시카드', shortLabel: '카드', icon: 'cards' },
-    { id: 'podcast', label: '오답 팟캐스트', shortLabel: '팟캐스트', icon: 'headphones' }
+    { id: 'podcast', label: 'NotebookLM 팟캐스트', shortLabel: '팟캐스트', icon: 'headphones' }
   ];
 
   let activeTab = 'dashboard';
@@ -185,7 +185,6 @@
     const bar = document.getElementById('floating-timer-bar');
     if (!bar) return;
     const ts = global.CertTimer.getState();
-    const ps = global.CertPodcast ? global.CertPodcast.getState() : null;
 
     if (ts.running && activeTab !== 'schedule') {
       bar.hidden = false;
@@ -209,24 +208,35 @@
       return;
     }
 
-    if (ps && ps.playing && activeTab !== 'podcast' && ps.episode) {
-      bar.hidden = false;
-      const curLine = ps.episode.lines[ps.currentLineIdx];
-      bar.innerHTML = `
-        <div class="floating-timer-left" style="min-width:0;">
-          <span class="floating-dot"></span>
-          <span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">🎙️ 팟캐스트 재생 중 · ${escapeHtml(curLine ? curLine.chapter : ps.episode.modeLabel)} (${ps.currentLineIdx + 1}/${ps.episode.lines.length})</span>
-        </div>
-        <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
-          <button type="button" class="btn btn-xs btn-accent" data-nav="podcast">팟캐스트 보기</button>
-          <button type="button" class="btn btn-xs btn-secondary" data-action="podcast-toggle-play">${ps.paused ? '이어 듣기' : '일시정지'}</button>
-          <button type="button" class="btn btn-xs btn-secondary" data-action="podcast-stop">정지</button>
-        </div>
-      `;
-      return;
-    }
-
     bar.hidden = true;
+  }
+
+  function copyTextWithFallback(text, onSuccess, onFail) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(onSuccess).catch(() => {
+        fallbackCopy(text, onSuccess, onFail);
+      });
+    } else {
+      fallbackCopy(text, onSuccess, onFail);
+    }
+  }
+
+  function fallbackCopy(text, onSuccess, onFail) {
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (ok) onSuccess();
+      else onFail();
+    } catch (e) {
+      onFail();
+    }
   }
 
   function renderActiveView() {
@@ -356,6 +366,7 @@
           global.CertTimer.syncFromExam(global.CertStore.getActiveExam(), true);
           global.ViewSchedule.viewState.selectedWeek = 'all';
           global.ViewWrongNotes.viewState.domainId = 'all';
+          global.ViewWrongNotes.resetInteractiveState();
           global.ViewFlashcards.resetPosition();
           closeExamDropdown();
           showToast(`'${global.CertStore.getActiveExam().title}'으로 전환했습니다.`, 'info');
@@ -381,6 +392,8 @@
         case 'switch-exam-modal':
           global.CertStore.setActiveExam(actionEl.dataset.examId);
           global.CertTimer.syncFromExam(global.CertStore.getActiveExam(), true);
+          global.ViewWrongNotes.resetInteractiveState();
+          global.ViewFlashcards.resetPosition();
           global.CertModals.closeModal();
           showToast(`'${global.CertStore.getActiveExam().title}'으로 전환했습니다.`, 'success');
           break;
@@ -482,62 +495,45 @@
           global.CertModals.applyUdemySessionImport();
           break;
 
-        // Podcast Studio actions
-        case 'podcast-toggle-play':
-          global.CertPodcast.togglePlay();
-          break;
-
-        case 'podcast-stop':
-          global.CertPodcast.stop(false);
-          break;
-
-        case 'podcast-prev':
-          global.CertPodcast.stepLine(-1);
-          break;
-
-        case 'podcast-next':
-          global.CertPodcast.stepLine(1);
-          break;
-
+        // NotebookLM Podcast Studio actions
         case 'podcast-mode':
           global.CertPodcast.setMode(actionEl.dataset.mode);
           renderActiveView();
           break;
 
-        case 'podcast-rate':
-          global.CertPodcast.setRate(Number(actionEl.dataset.rate));
-          renderActiveView();
-          break;
-
-        case 'podcast-jump-line':
-          global.CertPodcast.playFrom(Number(actionEl.dataset.lineIdx));
-          break;
-
-        case 'podcast-copy-script': {
-          const text = global.CertPodcast.buildPlainTranscriptText();
-          if (navigator.clipboard && navigator.clipboard.writeText) {
-            navigator.clipboard.writeText(text).then(() => {
-              showToast('📋 팟캐스트 대본을 클립보드에 복사했습니다! (NotebookLM 등에도 붙여넣기 가능)', 'success');
-            });
-          } else {
-            showToast('대본 복사가 지원되지 않는 환경입니다. .txt 저장을 이용해 주세요.', 'warning');
-          }
+        case 'podcast-copy-source': {
+          const { episode } = global.CertPodcast.ensureFreshEpisode(exam, false);
+          copyTextWithFallback(
+            episode.notebookSource || '',
+            () => showToast('📋 NotebookLM 심층 취약점 소스를 클립보드에 복사했습니다!', 'success'),
+            () => showToast('클립보드 복사가 차단되었습니다. .md 파일 저장을 이용해 주세요.', 'warning')
+          );
           break;
         }
 
-        case 'podcast-download-script': {
-          const text = global.CertPodcast.buildPlainTranscriptText();
-          const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+        case 'podcast-download-md': {
+          const { episode } = global.CertPodcast.ensureFreshEpisode(exam, false);
+          const blob = new Blob([episode.notebookSource || ''], { type: 'text/markdown;charset=utf-8' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
-          const slug = (exam.badge || 'cert').toLowerCase();
+          const slug = (exam.badge || 'cert').toLowerCase().replace(/[^a-z0-9_-]/g, '');
           a.href = url;
-          a.download = `certprep-${slug}-podcast-${global.CertUtils.getTodayDateStr()}.txt`;
+          a.download = `certprep-${slug || 'cert'}-notebooklm-${global.CertUtils.getTodayDateStr()}.md`;
           document.body.appendChild(a);
           a.click();
           a.remove();
           URL.revokeObjectURL(url);
-          showToast('💾 취약점 팟캐스트 대본(.txt)을 저장했습니다.', 'success');
+          showToast('💾 NotebookLM 업로드용 .md 파일을 저장했습니다!', 'success');
+          break;
+        }
+
+        case 'podcast-copy-prompt': {
+          const { episode } = global.CertPodcast.ensureFreshEpisode(exam, false);
+          copyTextWithFallback(
+            episode.notebookPrompt || '',
+            () => showToast('✨ 오디오 오버뷰 맞춤 프롬프트를 복사했습니다! NotebookLM Customize에 붙여넣으세요.', 'success'),
+            () => showToast('클립보드 복사가 차단되었습니다. 미리보기에서 직접 복사해 주세요.', 'warning')
+          );
           break;
         }
 
@@ -775,6 +771,25 @@
           renderActiveView();
           break;
 
+        case 'note-select-option':
+          global.ViewWrongNotes.toggleChoice(
+            actionEl.dataset.noteId,
+            Number(actionEl.dataset.optionIdx),
+            actionEl.dataset.multi === 'true'
+          );
+          renderActiveView();
+          break;
+
+        case 'note-reveal-answer':
+          global.ViewWrongNotes.revealNote(actionEl.dataset.noteId);
+          renderActiveView();
+          break;
+
+        case 'note-hide-answer':
+          global.ViewWrongNotes.hideNote(actionEl.dataset.noteId);
+          renderActiveView();
+          break;
+
         case 'note-count': {
           const delta = Number(actionEl.dataset.delta);
           const before = exam.wrongNotes.find((n) => n.id === actionEl.dataset.noteId);
@@ -808,7 +823,19 @@
           renderActiveView();
           break;
 
+        case 'fc-select-choice':
+          e.stopPropagation();
+          global.ViewFlashcards.toggleChoice(
+            Number(actionEl.dataset.optionIdx),
+            actionEl.dataset.multi === 'true'
+          );
+          renderActiveView();
+          break;
+
         case 'fc-flip':
+          if (actionEl.classList.contains('flip-scene') && target.closest('[data-no-flip="true"]')) {
+            return;
+          }
           global.ViewFlashcards.toggleFlip();
           break;
 
@@ -852,6 +879,7 @@
 
         case 'fc-mark-mastered':
           global.ViewFlashcards.viewState.flipped = false;
+          global.ViewFlashcards.clearSelection();
           global.CertStore.setNoteMastery(actionEl.dataset.noteId, 'mastered');
           if (global.ViewFlashcards.viewState.queueMode !== 'review') {
             global.ViewFlashcards.stepCard(global.CertStore.getActiveExam(), 1);
@@ -1008,6 +1036,7 @@
         renderActiveView();
       } else if (e.key === '2' && curCard) {
         global.ViewFlashcards.viewState.flipped = false;
+        global.ViewFlashcards.clearSelection();
         global.CertStore.setNoteMastery(curCard.id, 'mastered');
       } else if (e.key === '3' && curCard) {
         global.CertStore.adjustWrongCount(curCard.id, 1);
@@ -1089,12 +1118,6 @@
     if (global.CertPodcast) {
       global.CertPodcast.init();
       global.CertPodcast.ensureFreshEpisode(activeExam, true);
-      global.CertPodcast.subscribe(() => {
-        renderFloatingTimer();
-        if (activeTab === 'podcast') {
-          global.ViewPodcast.syncActiveTranscriptHighlight();
-        }
-      });
     }
 
     global.CertTimer.subscribe(() => {

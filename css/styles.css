@@ -732,128 +732,132 @@ a {
   border-color: var(--brand-accent-bright);
 }
 
-.podcast-progress-wrap {
+.nlm-steps-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
   margin-bottom: 16px;
 }
 
-.podcast-progress-track {
-  width: 100%;
-  height: 7px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.16);
-  overflow: hidden;
-}
-
-.podcast-progress-fill {
-  height: 100%;
-  background: var(--brand-accent-bright);
-  border-radius: 999px;
-  transition: width 0.3s ease;
-}
-
-.podcast-progress-meta {
+.nlm-step-card {
   display: flex;
-  justify-content: space-between;
-  font-size: 11.5px;
-  color: rgba(255, 255, 255, 0.72);
-  margin-top: 5px;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: rgba(255, 255, 255, 0.09);
+  border: 1px solid rgba(255, 255, 255, 0.14);
 }
 
-.podcast-controls-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 14px;
-}
-
-.podcast-transport {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.podcast-play-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  padding: 11px 20px;
-  border-radius: 999px;
-  background: var(--brand-accent-bright);
-  color: #032D42;
-  font-size: 14px;
+.nlm-step-num {
+  display: inline-block;
+  align-self: flex-start;
+  font-size: 10.5px;
   font-weight: 800;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+  letter-spacing: 0.05em;
+  color: var(--brand-accent-bright);
+  background: rgba(98, 216, 78, 0.16);
+  padding: 2px 7px;
+  border-radius: 999px;
 }
 
-.podcast-play-btn:hover {
-  filter: brightness(1.06);
-}
-
-.podcast-ctrl-btn {
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.12);
+.nlm-step-card strong {
+  font-size: 13.5px;
+  font-weight: 800;
   color: #FFFFFF;
-  font-size: 15px;
+}
+
+.nlm-step-card span:last-child {
+  font-size: 12px;
+  line-height: 1.45;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.nlm-actions-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.nlm-action-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 6px;
+  padding: 10px 16px;
+  border-radius: 12px;
+  font-size: 13.5px;
+  font-weight: 800;
+  text-decoration: none;
+  transition: transform 0.12s ease, filter 0.15s ease, background 0.15s ease;
+  cursor: pointer;
 }
 
-.podcast-ctrl-btn:hover {
+.nlm-action-btn:hover {
+  transform: translateY(-1px);
+}
+
+.nlm-primary-btn {
+  background: var(--brand-accent-bright);
+  color: #032D42;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+.nlm-primary-btn:hover {
+  filter: brightness(1.06);
+}
+
+.nlm-secondary-btn {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.nlm-secondary-btn:hover {
   background: rgba(255, 255, 255, 0.22);
 }
 
-.podcast-speed-group,
-.podcast-export-group {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex-wrap: wrap;
-}
-
-.podcast-speed-btn,
-.podcast-ghost-btn {
-  padding: 6px 10px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: rgba(255, 255, 255, 0.8);
-  background: rgba(255, 255, 255, 0.1);
-}
-
-.podcast-speed-btn.active {
+.nlm-open-btn {
   background: #FFFFFF;
   color: #032D42;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
 }
 
-.podcast-ghost-btn:hover {
-  background: rgba(255, 255, 255, 0.2);
-  color: #FFFFFF;
+.nlm-open-btn:hover {
+  filter: brightness(0.96);
 }
 
-.podcast-chapters {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  padding-top: 12px;
-  border-top: 1px solid rgba(255, 255, 255, 0.12);
-}
-
-.podcast-chapter-chip {
-  padding: 5px 10px;
-  border-radius: 7px;
+.nlm-prompt-preview {
+  margin: 0;
+  padding: 11px 13px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
   font-size: 11.5px;
-  font-weight: 600;
-  color: rgba(255, 255, 255, 0.85);
-  background: rgba(255, 255, 255, 0.08);
+  line-height: 1.55;
+  color: var(--text-secondary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 160px;
+  overflow-y: auto;
 }
 
-.podcast-chapter-chip:hover {
-  background: rgba(255, 255, 255, 0.18);
+.nlm-source-preview {
+  margin: 0;
+  padding: 16px 18px;
+  border-radius: var(--radius-md);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.65;
+  color: var(--text-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 520px;
+  overflow-y: auto;
 }
 
 .podcast-analysis-grid {
@@ -955,6 +959,9 @@ a {
 }
 
 @media (max-width: 900px) {
+  .nlm-steps-grid {
+    grid-template-columns: 1fr;
+  }
   .podcast-analysis-grid {
     grid-template-columns: 1fr;
   }
@@ -2162,6 +2169,177 @@ a {
   border-left: 3px solid var(--brand-accent);
   font-size: 13px;
   color: var(--text-secondary);
+  margin-top: 10px;
+}
+
+/* Udemy-style Interactive Wrong Note Options */
+.note-options-hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 8px;
+}
+
+.note-options-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.note-option-card {
+  width: 100%;
+  text-align: left;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md, 10px);
+  border: 1.5px solid var(--border);
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  font-size: 13.5px;
+  line-height: 1.48;
+  transition: border-color 0.15s, background-color 0.15s, transform 0.08s;
+}
+
+.note-option-card.interactive {
+  cursor: pointer;
+}
+
+.note-option-card.interactive:hover {
+  border-color: var(--brand-primary);
+  background: var(--bg-surface-hover);
+}
+
+.note-option-card.interactive.selected {
+  border-color: var(--brand-primary);
+  background: var(--brand-soft, rgba(14, 165, 233, 0.08));
+  box-shadow: 0 0 0 1px var(--brand-primary) inset;
+}
+
+.note-option-card.revealed {
+  display: block;
+}
+
+.note-option-card.revealed.correct {
+  border-color: var(--success);
+  background: var(--success-soft);
+}
+
+.note-option-card.revealed.wrong {
+  border-color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.note-option-card.revealed.neutral {
+  border-color: var(--border);
+  background: var(--bg-surface-2);
+}
+
+.note-option-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.note-option-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.note-option-indicator {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 15px;
+  line-height: 1;
+  color: var(--text-muted);
+  margin-top: 1px;
+}
+
+.note-option-indicator.checked {
+  color: var(--brand-primary);
+  font-weight: 800;
+}
+
+.note-option-indicator-badge {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #FFFFFF;
+  margin-top: 1px;
+}
+
+.note-option-indicator-badge.ok {
+  background: var(--success);
+}
+
+.note-option-indicator-badge.err {
+  background: var(--danger);
+}
+
+.note-opt-status-row {
+  margin-bottom: 4px;
+}
+
+.note-opt-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+
+.note-opt-badge.ok {
+  color: var(--success);
+  background: rgba(16, 185, 129, 0.14);
+}
+
+.note-opt-badge.err,
+.note-opt-badge.err-prev {
+  color: var(--danger);
+  background: rgba(239, 68, 68, 0.14);
+}
+
+.note-option-text {
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.note-option-exp {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(128, 128, 128, 0.28);
+  font-size: 12.8px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.note-option-exp-label {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--text-muted);
+  margin-bottom: 2px;
+  letter-spacing: 0.02em;
+}
+
+.note-reveal-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
 }
 
 .note-footer {
@@ -2199,14 +2377,14 @@ a {
 
 .flip-scene {
   width: 100%;
-  min-height: 330px;
   perspective: 1200px;
   cursor: pointer;
 }
 
 .flip-card {
   width: 100%;
-  min-height: 330px;
+  display: grid;
+  grid-template-columns: 1fr;
   position: relative;
   transform-style: preserve-3d;
   transition: transform 0.52s cubic-bezier(0.22, 1, 0.36, 1);
@@ -2217,18 +2395,24 @@ a {
 }
 
 .flip-face {
-  position: absolute;
-  inset: 0;
+  grid-area: 1 / 1;
+  min-height: 340px;
+  max-height: 74vh;
   backface-visibility: hidden;
   -webkit-backface-visibility: hidden;
   background: var(--bg-surface);
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
-  padding: 28px 30px;
+  padding: 22px 26px;
   box-shadow: var(--shadow-lg);
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+}
+
+.flip-card:not(.flipped) .flip-face.back,
+.flip-card.flipped .flip-face.front {
+  pointer-events: none;
 }
 
 .flip-face.back {
@@ -2237,6 +2421,7 @@ a {
 }
 
 .flip-face-top {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2245,9 +2430,30 @@ a {
 }
 
 .flip-face-center {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 14px 4px;
+  display: flex;
+  flex-direction: column;
+}
+
+.flip-center-inner {
   margin: auto 0;
-  padding: 18px 0;
   text-align: center;
+}
+
+.flip-center-inner.has-options {
+  margin: 0;
+  text-align: left;
+}
+
+.flip-face-kicker {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--brand-accent);
+  letter-spacing: 0.08em;
+  margin-bottom: 10px;
 }
 
 .flip-question-text {
@@ -2256,6 +2462,22 @@ a {
   line-height: 1.45;
   letter-spacing: -0.02em;
   word-break: keep-all;
+}
+
+.flip-question-text.has-options {
+  font-size: 16.5px;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.fc-options-wrap {
+  cursor: default;
+}
+
+.fc-flip-cta-row {
+  margin-top: 14px;
+  display: flex;
+  justify-content: center;
 }
 
 .flip-answer-main {
@@ -2284,6 +2506,8 @@ a {
 }
 
 .flip-face-hint {
+  flex-shrink: 0;
+  padding-top: 10px;
   text-align: center;
   font-size: 12px;
   color: var(--text-muted);

@@ -32,7 +32,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -99,20 +98,8 @@ fun CertPrepAndroidApp(repo: CertRepository) {
     var showAddNoteSheet by remember { mutableStateOf(false) }
     var showExamSheet by remember { mutableStateOf(false) }
 
-    // Podcast audio player state
+    // NotebookLM Podcast Studio mode
     var podcastMode by remember { mutableStateOf("focus") }
-    var speakingIdx by remember { mutableIntStateOf(-1) }
-    var isPodcastPlaying by remember { mutableStateOf(false) }
-
-    val podcastPlayer = remember {
-        AndroidPodcastPlayer(ctx) { idx, playing ->
-            speakingIdx = idx
-            isPodcastPlaying = playing
-        }
-    }
-    DisposableEffect(Unit) {
-        onDispose { podcastPlayer.release() }
-    }
 
     // Auto-sync on startup if connected
     LaunchedEffect(Unit) {
@@ -284,11 +271,7 @@ fun CertPrepAndroidApp(repo: CertRepository) {
                     stats = stats,
                     palette = palette,
                     podcastMode = podcastMode,
-                    speakingIdx = speakingIdx,
-                    isPlaying = isPodcastPlaying,
-                    onChangeMode = { podcastMode = it },
-                    onPlayFrom = { ep, idx -> podcastPlayer.play(ep, idx) },
-                    onStop = { podcastPlayer.stop() }
+                    onChangeMode = { podcastMode = it }
                 )
             }
         }
@@ -315,7 +298,9 @@ fun CertPrepAndroidApp(repo: CertRepository) {
                         val existingIdx = notesMutable.indexOfFirst { n -> n.id == it.matchedNoteId }
                         if (existingIdx >= 0) {
                             val old = notesMutable[existingIdx]
-                            notesMutable[existingIdx] = old.copy(wrongCount = old.wrongCount + 1, mastery = "review")
+                            val oldOpts = (old.options as List<WrongOption>?) ?: emptyList()
+                            val nextOpts = if (oldOpts.isEmpty() && it.options.isNotEmpty()) it.options else oldOpts
+                            notesMutable[existingIdx] = old.copy(wrongCount = old.wrongCount + 1, mastery = "review", options = nextOpts)
                         } else {
                             notesMutable.add(
                                 0,
@@ -326,6 +311,7 @@ fun CertPrepAndroidApp(repo: CertRepository) {
                                     correctAnswer = it.correctAnswer,
                                     myWrongAnswer = it.wrongAnswer,
                                     keyPoint = it.keyPoint,
+                                    options = it.options,
                                     wrongCount = 1,
                                     mastery = "review",
                                     source = "Udemy 분석",

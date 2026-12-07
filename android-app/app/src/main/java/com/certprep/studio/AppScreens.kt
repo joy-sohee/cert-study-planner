@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -27,9 +28,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -58,9 +61,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -639,18 +645,22 @@ fun WrongNotesScreen(
 ) {
     var tab by remember { mutableStateOf("all") }
     var search by remember { mutableStateOf("") }
+    var revealedIds by remember { mutableStateOf(setOf<String>()) }
+    var selectedChoices by remember { mutableStateOf(mapOf<String, Set<Int>>()) }
     val domMap = remember(exam) { exam.domains.associate { it.id to "영역 ${it.number}" } }
     val dblCnt = remember(exam) { exam.wrongNotes.count { it.wrongCount >= 2 } }
 
     val list = remember(exam, tab, search) {
         val q = search.trim().lowercase()
         exam.wrongNotes.filter { n ->
+            val opts = (n.options as List<WrongOption>?) ?: emptyList()
+            val optAll = opts.joinToString(" ") { "${it.text} ${it.explanation}" }
             when (tab) {
                 "double" -> n.wrongCount >= 2
                 "review" -> n.mastery != "mastered"
                 "mastered" -> n.mastery == "mastered"
                 else -> true
-            } && (q.isBlank() || "${n.question} ${n.correctAnswer} ${n.keyPoint}".lowercase().contains(q))
+            } && (q.isBlank() || "${n.question} ${n.correctAnswer} ${n.keyPoint} $optAll".lowercase().contains(q))
         }.sortedByDescending { it.wrongCount }
     }
 
@@ -711,18 +721,66 @@ fun WrongNotesScreen(
 
                     Text(n.question.replace("`", ""), color = palette.text, fontWeight = FontWeight.Bold, fontSize = 15.sp, lineHeight = 21.sp)
 
-                    Surface(shape = RoundedCornerShape(12.dp), color = EmeraldSoft, modifier = Modifier.fillMaxWidth()) {
-                        Text("✅ 정답: ${n.correctAnswer.replace("`", "")}", color = Color(0xFF065F46), fontWeight = FontWeight.Bold, fontSize = 13.5.sp, modifier = Modifier.padding(10.dp))
-                    }
+                    val options = (n.options as List<WrongOption>?) ?: emptyList()
+                    val isRevealed = revealedIds.contains(n.id)
+                    val pickedSet = selectedChoices[n.id] ?: emptySet()
 
-                    if (n.myWrongAnswer.isNotBlank()) {
-                        Surface(shape = RoundedCornerShape(12.dp), color = CoralSoft, modifier = Modifier.fillMaxWidth()) {
-                            Text("❌ 내 오답: ${n.myWrongAnswer.replace("`", "")}", color = Color(0xFF991B1B), fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, modifier = Modifier.padding(9.dp))
+                    if (options.isNotEmpty()) {
+                        OptionChoiceList(
+                            options = options,
+                            pickedSet = pickedSet,
+                            isRevealed = isRevealed,
+                            palette = palette,
+                            onToggleChoice = { idx, isMulti ->
+                                val next = if (isMulti) {
+                                    if (pickedSet.contains(idx)) pickedSet - idx else pickedSet + idx
+                                } else {
+                                    setOf(idx)
+                                }
+                                selectedChoices = selectedChoices + (n.id to next)
+                            }
+                        )
+
+                        if (!isRevealed) {
+                            DuoButton(
+                                text = if (pickedSet.isNotEmpty()) "✓ 정답 확인" else "👁️ 정답 · 해설 바로 보기",
+                                fill = if (pickedSet.isNotEmpty()) NavyPrimary else palette.cardAlt,
+                                edge = if (pickedSet.isNotEmpty()) Color(0xFF021D2B) else palette.border,
+                                textColor = if (pickedSet.isNotEmpty()) Color.White else palette.text
+                            ) {
+                                revealedIds = revealedIds + n.id
+                            }
+                        } else {
+                            if (n.keyPoint.isNotBlank()) {
+                                Text("💡 ${n.keyPoint.replace("`", "")}", color = palette.textSub, fontSize = 12.5.sp)
+                            }
+                            DuoButton("↺ 다시 풀기 (가리기)", palette.cardAlt, palette.border, palette.text) {
+                                revealedIds = revealedIds - n.id
+                                selectedChoices = selectedChoices - n.id
+                            }
                         }
-                    }
+                    } else if (!isRevealed) {
+                        DuoButton("👁️ 정답 · 해설 보기", palette.cardAlt, palette.border, palette.text) {
+                            revealedIds = revealedIds + n.id
+                        }
+                    } else {
+                        Surface(shape = RoundedCornerShape(12.dp), color = EmeraldSoft, modifier = Modifier.fillMaxWidth()) {
+                            Text("✅ 정답: ${n.correctAnswer.replace("`", "")}", color = Color(0xFF065F46), fontWeight = FontWeight.Bold, fontSize = 13.5.sp, modifier = Modifier.padding(10.dp))
+                        }
 
-                    if (n.keyPoint.isNotBlank()) {
-                        Text("💡 ${n.keyPoint.replace("`", "")}", color = palette.textSub, fontSize = 12.5.sp)
+                        if (n.myWrongAnswer.isNotBlank()) {
+                            Surface(shape = RoundedCornerShape(12.dp), color = CoralSoft, modifier = Modifier.fillMaxWidth()) {
+                                Text("❌ 내 오답: ${n.myWrongAnswer.replace("`", "")}", color = Color(0xFF991B1B), fontWeight = FontWeight.SemiBold, fontSize = 12.5.sp, modifier = Modifier.padding(9.dp))
+                            }
+                        }
+
+                        if (n.keyPoint.isNotBlank()) {
+                            Text("💡 ${n.keyPoint.replace("`", "")}", color = palette.textSub, fontSize = 12.5.sp)
+                        }
+
+                        DuoButton("🙈 정답 · 해설 가리기", palette.cardAlt, palette.border, palette.text) {
+                            revealedIds = revealedIds - n.id
+                        }
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -735,6 +793,110 @@ fun WrongNotesScreen(
                             Text(if (n.mastery == "mastered") "✅ 암기 완료 (탭해 해제)" else "✓ 외웠음 표시", color = if (n.mastery == "mastered") palette.text else NavyPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                         }
                         Text("삭제", color = Coral, fontSize = 12.5.sp, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { onDeleteNote(n.id) }.padding(6.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun OptionChoiceList(
+    options: List<WrongOption>,
+    pickedSet: Set<Int>,
+    isRevealed: Boolean,
+    palette: AppPalette,
+    onToggleChoice: ((Int, Boolean) -> Unit)? = null
+) {
+    val correctCount = options.count { it.isCorrect }
+    val isMulti = correctCount > 1
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (!isRevealed) {
+            Text(
+                text = if (isMulti) "복수 선택 (${correctCount}개 선택) · 보기를 고른 뒤 정답 확인을 눌러 보세요." else "정답을 바로 보지 않고 보기를 선택한 뒤 정답을 확인해 보세요.",
+                color = palette.textSub,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+
+        options.forEachIndexed { idx, opt ->
+            val isPicked = pickedSet.contains(idx)
+            val bgColor = when {
+                !isRevealed -> if (isPicked) SkySoft else palette.cardAlt
+                opt.isCorrect -> EmeraldSoft
+                isPicked || opt.wasSelected -> CoralSoft
+                else -> palette.cardAlt
+            }
+            val borderColor = when {
+                !isRevealed -> if (isPicked) NavyPrimary else palette.border
+                opt.isCorrect -> Emerald
+                isPicked || opt.wasSelected -> Coral
+                else -> palette.border
+            }
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = bgColor,
+                border = BorderStroke(if (isPicked || (isRevealed && (opt.isCorrect || opt.wasSelected))) 1.5.dp else 1.dp, borderColor),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .then(
+                        if (!isRevealed && onToggleChoice != null) {
+                            Modifier.clickable { onToggleChoice(idx, isMulti) }
+                        } else {
+                            Modifier
+                        }
+                    )
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.Top
+                ) {
+                    if (isRevealed) {
+                        when {
+                            opt.isCorrect -> Surface(shape = CircleShape, color = Emerald, modifier = Modifier.size(22.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Text("✓", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp) }
+                            }
+                            isPicked || opt.wasSelected -> Surface(shape = CircleShape, color = Coral, modifier = Modifier.size(22.dp)) {
+                                Box(contentAlignment = Alignment.Center) { Text("✕", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 11.sp) }
+                            }
+                            else -> Text(if (isMulti) "☐" else "○", color = palette.textSub, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        val symbol = if (isMulti) (if (isPicked) "☑" else "☐") else (if (isPicked) "●" else "○")
+                        Text(symbol, color = if (isPicked) NavyPrimary else palette.textSub, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
+
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (isRevealed) {
+                            when {
+                                opt.isCorrect && isPicked -> PillTag("답변이 옳습니다", Emerald, Color.White)
+                                opt.isCorrect -> PillTag("정답", Emerald, Color.White)
+                                isPicked -> PillTag("답변이 틀립니다", Coral, Color.White)
+                                opt.wasSelected -> PillTag("이전 내 오답", Coral, Color.White)
+                            }
+                        }
+                        Text(
+                            text = opt.text.replace("`", ""),
+                            color = palette.text,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 13.5.sp,
+                            lineHeight = 19.sp
+                        )
+                        if (isRevealed && opt.explanation.isNotBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Text("설명", color = palette.textSub, fontWeight = FontWeight.ExtraBold, fontSize = 10.5.sp)
+                            Text(
+                                text = opt.explanation.replace("`", ""),
+                                color = palette.textSub,
+                                fontSize = 12.sp,
+                                lineHeight = 17.sp
+                            )
+                        }
                     }
                 }
             }
@@ -757,6 +919,7 @@ fun FlashcardsScreen(
     var queue by remember { mutableStateOf("review") }
     var index by remember { mutableIntStateOf(0) }
     var flipped by remember { mutableStateOf(false) }
+    var selectedIndices by remember { mutableStateOf(emptySet<Int>()) }
     var dragX by remember { mutableFloatStateOf(0f) }
 
     val deck = remember(exam, queue) {
@@ -776,9 +939,9 @@ fun FlashcardsScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PillFilterChip("🔁 다시 보기", queue == "review", palette) { queue = "review"; index = 0; flipped = false }
-            PillFilterChip("🔥 2중 오답", queue == "double", palette) { queue = "double"; index = 0; flipped = false }
-            PillFilterChip("전체", queue == "all", palette) { queue = "all"; index = 0; flipped = false }
+            PillFilterChip("🔁 다시 보기", queue == "review", palette) { queue = "review"; index = 0; flipped = false; selectedIndices = emptySet() }
+            PillFilterChip("🔥 2중 오답", queue == "double", palette) { queue = "double"; index = 0; flipped = false; selectedIndices = emptySet() }
+            PillFilterChip("전체", queue == "all", palette) { queue = "all"; index = 0; flipped = false; selectedIndices = emptySet() }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -793,7 +956,7 @@ fun FlashcardsScreen(
                     Spacer(Modifier.height(14.dp))
                     DuoButton("🔄 전체 복습 초기화 (아침 워밍업)", DuoGreen, DuoGreenEdge, NavyPrimary) {
                         onResetAll()
-                        queue = "review"; index = 0; flipped = false
+                        queue = "review"; index = 0; flipped = false; selectedIndices = emptySet()
                     }
                 }
             }
@@ -802,6 +965,12 @@ fun FlashcardsScreen(
         }
 
         val card = deck[index]
+        LaunchedEffect(card.id) {
+            selectedIndices = emptySet()
+        }
+        val options = (card.options as List<WrongOption>?) ?: emptyList()
+        val hasOptions = options.isNotEmpty()
+
         LinearProgressIndicator(
             progress = { (index + 1f) / deck.size.coerceAtLeast(1) },
             color = DuoGreen,
@@ -830,10 +999,12 @@ fun FlashcardsScreen(
                             if (dragX > 180f) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 flipped = false
+                                selectedIndices = emptySet()
                                 onMarkMastered(card.id)
                             } else if (dragX < -180f) {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 flipped = false
+                                selectedIndices = emptySet()
                                 onMarkAgain(card.id)
                                 index = (index + 1) % deck.size.coerceAtLeast(1)
                             }
@@ -867,46 +1038,110 @@ fun FlashcardsScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .graphicsLayer { if (showingBack) rotationY = 180f }
-                        .padding(24.dp),
+                        .padding(20.dp),
                     verticalArrangement = Arrangement.SpaceBetween,
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        PillTag(if (showingBack) "ANSWER · 정답" else "QUESTION", if (showingBack) EmeraldSoft else SkySoft, if (showingBack) Emerald else Sky)
+                        PillTag(
+                            if (showingBack) (if (hasOptions) "ANSWER · 채점 결과" else "ANSWER · 정답") else "QUESTION",
+                            if (showingBack) EmeraldSoft else SkySoft,
+                            if (showingBack) Emerald else Sky
+                        )
                         if (card.wrongCount >= 2) PillTag("🔥 ${card.wrongCount}중 오답", CoralSoft, Coral)
                     }
 
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Spacer(Modifier.height(10.dp))
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState()),
+                        horizontalAlignment = if (hasOptions) Alignment.Start else Alignment.CenterHorizontally,
+                        verticalArrangement = if (hasOptions) Arrangement.Top else Arrangement.Center
+                    ) {
                         if (!showingBack) {
-                            Text(
-                                card.question.replace("`", ""),
-                                color = palette.text,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 28.sp
-                            )
-                        } else {
-                            Text(
-                                card.correctAnswer.replace("`", ""),
-                                color = Emerald,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                textAlign = TextAlign.Center,
-                                lineHeight = 28.sp
-                            )
-                            if (card.keyPoint.isNotBlank()) {
+                            if (hasOptions) {
+                                Text(
+                                    card.question.replace("`", ""),
+                                    color = palette.text,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    lineHeight = 23.sp
+                                )
+                                Spacer(Modifier.height(12.dp))
+                                OptionChoiceList(
+                                    options = options,
+                                    pickedSet = selectedIndices,
+                                    isRevealed = false,
+                                    palette = palette,
+                                    onToggleChoice = { idx, isMulti ->
+                                        selectedIndices = if (isMulti) {
+                                            if (selectedIndices.contains(idx)) selectedIndices - idx else selectedIndices + idx
+                                        } else {
+                                            setOf(idx)
+                                        }
+                                    }
+                                )
                                 Spacer(Modifier.height(14.dp))
-                                Surface(shape = RoundedCornerShape(14.dp), color = palette.cardAlt, modifier = Modifier.fillMaxWidth()) {
-                                    Text("💡 ${card.keyPoint.replace("`", "")}", color = palette.text, fontSize = 13.5.sp, modifier = Modifier.padding(13.dp))
+                                DuoButton(
+                                    text = "✓ 정답 확인 (뒤집기)",
+                                    fill = if (selectedIndices.isNotEmpty()) NavyPrimary else palette.cardAlt,
+                                    edge = if (selectedIndices.isNotEmpty()) Color(0xFF021D2B) else palette.border,
+                                    textColor = if (selectedIndices.isNotEmpty()) Color.White else palette.text
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    flipped = true
                                 }
+                            } else {
+                                Text(
+                                    card.question.replace("`", ""),
+                                    color = palette.text,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 28.sp
+                                )
                             }
-                            if (card.myWrongAnswer.isNotBlank()) {
-                                Spacer(Modifier.height(8.dp))
-                                Text("⚠️ 함정 오답: ${card.myWrongAnswer.replace("`", "")}", color = Coral, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                        } else {
+                            if (hasOptions) {
+                                OptionChoiceList(
+                                    options = options,
+                                    pickedSet = selectedIndices,
+                                    isRevealed = true,
+                                    palette = palette
+                                )
+                                if (card.keyPoint.isNotBlank()) {
+                                    Spacer(Modifier.height(12.dp))
+                                    Surface(shape = RoundedCornerShape(14.dp), color = palette.cardAlt, modifier = Modifier.fillMaxWidth()) {
+                                        Text("💡 핵심 포인트: ${card.keyPoint.replace("`", "")}", color = palette.text, fontSize = 13.sp, modifier = Modifier.padding(13.dp))
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    card.correctAnswer.replace("`", ""),
+                                    color = Emerald,
+                                    fontSize = 20.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    textAlign = TextAlign.Center,
+                                    lineHeight = 28.sp
+                                )
+                                if (card.keyPoint.isNotBlank()) {
+                                    Spacer(Modifier.height(14.dp))
+                                    Surface(shape = RoundedCornerShape(14.dp), color = palette.cardAlt, modifier = Modifier.fillMaxWidth()) {
+                                        Text("💡 ${card.keyPoint.replace("`", "")}", color = palette.text, fontSize = 13.5.sp, modifier = Modifier.padding(13.dp))
+                                    }
+                                }
+                                if (card.myWrongAnswer.isNotBlank()) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Text("⚠️ 함정 오답: ${card.myWrongAnswer.replace("`", "")}", color = Coral, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
+
+                    Spacer(Modifier.height(10.dp))
 
                     Text(
                         when {
@@ -926,31 +1161,29 @@ fun FlashcardsScreen(
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
             DuoButton("🔁 다시", Amber, Color(0xFFD97B00), Color.White, Modifier.weight(1f)) {
-                flipped = false; onMarkAgain(card.id); index = (index + 1) % deck.size.coerceAtLeast(1)
+                flipped = false; selectedIndices = emptySet(); onMarkAgain(card.id); index = (index + 1) % deck.size.coerceAtLeast(1)
             }
             DuoButton("🔥 +1", Coral, Color(0xFFD93636), Color.White, Modifier.weight(0.85f)) {
-                flipped = false; onMarkWrongPlus(card.id); index = (index + 1) % deck.size.coerceAtLeast(1)
+                flipped = false; selectedIndices = emptySet(); onMarkWrongPlus(card.id); index = (index + 1) % deck.size.coerceAtLeast(1)
             }
             DuoButton("✅ 외웠음", DuoGreen, DuoGreenEdge, NavyPrimary, Modifier.weight(1.15f)) {
-                flipped = false; onMarkMastered(card.id)
+                flipped = false; selectedIndices = emptySet(); onMarkMastered(card.id)
             }
         }
     }
 }
 
-// ==================== 6. WEAKNESS PODCAST STUDIO SCREEN ====================
+// ==================== 6. NOTEBOOKLM PODCAST STUDIO SCREEN ====================
 @Composable
 fun PodcastScreen(
     exam: ExamData,
     stats: ExamStats,
     palette: AppPalette,
     podcastMode: String,
-    speakingIdx: Int,
-    isPlaying: Boolean,
-    onChangeMode: (String) -> Unit,
-    onPlayFrom: (PodcastEpisode, Int) -> Unit,
-    onStop: () -> Unit
+    onChangeMode: (String) -> Unit
 ) {
+    val ctx = LocalContext.current
+    val clipboard = LocalClipboardManager.current
     val episode = remember(exam, stats, podcastMode) { PodcastBuilder.build(exam, stats, podcastMode) }
 
     LazyColumn(
@@ -967,27 +1200,55 @@ fun PodcastScreen(
                     .padding(20.dp)
             ) {
                 Column {
-                    PillTag("✨ 오답 반영 자동 업데이트", Color(0x3362D84E), DuoGreen)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PillTag("✨ 오답 반영 자동 최신화", Color(0x3362D84E), DuoGreen)
+                        PillTag(episode.dDayLabel, Color(0x28FFFFFF), Color.White)
+                        PillTag("${episode.featuredCount}문항", Color(0x28FFFFFF), Color.White)
+                    }
                     Spacer(Modifier.height(8.dp))
-                    Text("🎙️ ${episode.title}", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                    Text("진행자 지수 & 해설 코치 민준 · 오프라인 음성 재생", color = Color(0xFFBBD6E4), fontSize = 12.sp)
+                    Text("🎙️ NotebookLM 팟캐스트", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(episode.title, color = DuoGreen, fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text("1) 소스 복사/공유 → 2) NotebookLM 열기 → 3) 오디오 오버뷰 + 맞춤 프롬프트 붙여넣기", color = Color(0xFFBBD6E4), fontSize = 11.5.sp, lineHeight = 16.sp)
                     Spacer(Modifier.height(12.dp))
+
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("focus" to "🔥 취약집중", "all" to "📚 전체", "brief" to "⚡ 1분압축").forEach { (m, lbl) ->
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
                                 color = if (podcastMode == m) DuoGreen else Color(0x28FFFFFF),
-                                modifier = Modifier.clickable { onStop(); onChangeMode(m) }
+                                modifier = Modifier.clickable { onChangeMode(m) }
                             ) {
                                 Text(lbl, color = if (podcastMode == m) NavyPrimary else Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp))
                             }
                         }
                     }
+
                     Spacer(Modifier.height(14.dp))
-                    if (isPlaying) {
-                        DuoButton("⏹ 팟캐스트 정지 (${speakingIdx + 1}/${episode.lines.size})", Coral, Color(0xFFD93636), Color.White) { onStop() }
-                    } else {
-                        DuoButton("▶ 오답 팟캐스트 재생", DuoGreen, DuoGreenEdge, NavyPrimary) { onPlayFrom(episode, 0) }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        DuoButton("📋 소스 복사", DuoGreen, DuoGreenEdge, NavyPrimary, Modifier.weight(1f)) {
+                            clipboard.setText(AnnotatedString(episode.notebookSource))
+                            Toast.makeText(ctx, "📋 NotebookLM 심층 소스를 복사했습니다!", Toast.LENGTH_SHORT).show()
+                        }
+                        DuoButton("✨ 프롬프트 복사", Sky, Color(0xFF0E8AC7), Color.White, Modifier.weight(1f)) {
+                            clipboard.setText(AnnotatedString(episode.notebookPrompt))
+                            Toast.makeText(ctx, "✨ 오디오 오버뷰 맞춤 프롬프트를 복사했습니다!", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        DuoButton("📤 텍스트 공유", Color(0xFF17535E), Color(0xFF0A3340), Color.White, Modifier.weight(1f)) {
+                            val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "${exam.title} NotebookLM 취약점 브리핑")
+                                putExtra(Intent.EXTRA_TEXT, episode.notebookSource)
+                            }
+                            ctx.startActivity(Intent.createChooser(sendIntent, "NotebookLM 소스 공유"))
+                        }
+                        DuoButton("🎧 NotebookLM 열기 ↗", Color.White, Color(0xFFCBD5E1), NavyPrimary, Modifier.weight(1f)) {
+                            ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://notebooklm.google.com/")))
+                        }
                     }
                 }
             }
@@ -1006,12 +1267,27 @@ fun PodcastScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("영역 ${d.number}. ${d.name}", color = palette.text, fontWeight = FontWeight.Bold, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                Text("오답 ${d.total} · 2중 ${d.doubleWrong} · 비중 ${d.weight}%", color = palette.textSub, fontSize = 11.sp)
+                                Text("오답 ${d.total} · 미암기 ${d.unmastered} · 2중 ${d.doubleWrong} · 비중 ${d.weight}%", color = palette.textSub, fontSize = 11.sp)
                             }
                             PillTag(
-                                when (d.level) { "critical" -> "🔴 집중보완"; "warning" -> "🟠 주의"; else -> "🟢 양호" },
-                                when (d.level) { "critical" -> CoralSoft; "warning" -> AmberSoft; else -> EmeraldSoft },
-                                when (d.level) { "critical" -> Coral; "warning" -> Amber; else -> Emerald }
+                                when (d.level) {
+                                    "critical" -> "🔴 집중보완"
+                                    "warning" -> "🟠 주의"
+                                    "watch" -> "🔵 점검"
+                                    else -> "🟢 양호"
+                                },
+                                when (d.level) {
+                                    "critical" -> CoralSoft
+                                    "warning" -> AmberSoft
+                                    "watch" -> SkySoft
+                                    else -> EmeraldSoft
+                                },
+                                when (d.level) {
+                                    "critical" -> Coral
+                                    "warning" -> Amber
+                                    "watch" -> Sky
+                                    else -> Emerald
+                                }
                             )
                         }
                     }
@@ -1019,24 +1295,52 @@ fun PodcastScreen(
             }
         }
 
-        // Live 2-Host Dialogue
-        items(episode.lines, key = { it.index }) { line ->
-            val active = isPlaying && speakingIdx == line.index
-            TossCard(
-                palette = palette,
-                bg = if (active) EmeraldSoft else palette.card,
-                borderColor = if (active) DuoGreen else palette.border,
-                onClick = { onPlayFrom(episode, line.index) }
-            ) {
-                Column {
-                    Text(
-                        "${if (line.isHostA) "🎙️" else "🧠"} ${line.speaker}${if (active) "  🔊 재생 중" else ""}",
-                        color = if (line.isHostA) Sky else Emerald,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 12.sp
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(line.text, color = palette.text, fontSize = 13.5.sp, lineHeight = 20.sp)
+        // Mistake Pattern Card
+        if (episode.patterns.isNotEmpty()) {
+            item {
+                TossCard(palette = palette) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("🧠 실수 패턴 정밀 진단", color = palette.text, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp)
+                        episode.patterns.forEach { p ->
+                            Surface(shape = RoundedCornerShape(12.dp), color = palette.cardAlt, modifier = Modifier.fillMaxWidth()) {
+                                Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                        Text(p.title, color = palette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                        PillTag("${p.count}문항", AmberSoft, Amber)
+                                    }
+                                    Text(p.advice, color = palette.textSub, fontSize = 11.5.sp, lineHeight = 16.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // NotebookLM Prompt & Markdown Source Preview Card
+        item {
+            TossCard(palette = palette) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("📄 NotebookLM 심층 브리핑 소스 미리보기", color = palette.text, fontWeight = FontWeight.ExtraBold, fontSize = 15.5.sp, modifier = Modifier.weight(1f))
+                        PillTag("${episode.notebookSource.length}자", palette.cardAlt, palette.textSub)
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = palette.cardAlt,
+                        border = BorderStroke(1.dp, palette.border),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 380.dp)
+                    ) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(12.dp)) {
+                            Text(
+                                text = episode.notebookSource,
+                                color = palette.text,
+                                fontFamily = FontFamily.Monospace,
+                                fontSize = 11.5.sp,
+                                lineHeight = 17.sp
+                            )
+                        }
+                    }
                 }
             }
         }

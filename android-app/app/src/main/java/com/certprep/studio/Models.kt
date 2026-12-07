@@ -76,6 +76,13 @@ data class PracticeTest(
     val note: String = ""
 )
 
+data class WrongOption(
+    val text: String = "",
+    val isCorrect: Boolean = false,
+    val wasSelected: Boolean = false,
+    val explanation: String = ""
+)
+
 data class WrongNote(
     val id: String = "",
     val domainId: String = "",
@@ -83,6 +90,7 @@ data class WrongNote(
     val correctAnswer: String = "",
     val myWrongAnswer: String = "",
     val keyPoint: String = "",
+    val options: List<WrongOption> = emptyList(),
     val wrongCount: Int = 1,
     val mastery: String = "review",
     val source: String = "",

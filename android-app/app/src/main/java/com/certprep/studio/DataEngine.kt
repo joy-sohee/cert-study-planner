@@ -3,9 +3,6 @@ package com.certprep.studio
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
-import android.os.Bundle
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.google.gson.Gson
@@ -19,8 +16,9 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
 import java.time.Instant
-import java.util.Locale
-import java.util.UUID
+import java.time.ZoneId
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
 
 // ==================== LOCAL REPOSITORY + GITHUB GIST SYNC ====================
@@ -276,6 +274,7 @@ data class ParsedUdemyItem(
     val number: Int,
     val isCorrect: Boolean,
     val question: String,
+    val options: List<WrongOption>,
     val correctAnswer: String,
     val wrongAnswer: String,
     val keyPoint: String,
@@ -301,6 +300,7 @@ object UdemyParser {
         "선택이 옳습니다" to Pair(true, true),
         "정답" to Pair(true, false),
         "선택 수정" to Pair(true, false),
+        "올바른 선택" to Pair(true, false),
         "답변이 틀립니다" to Pair(false, true),
         "선택이 틀립니다" to Pair(false, true),
         "your answer is correct" to Pair(true, true),
@@ -310,6 +310,146 @@ object UdemyParser {
         "your answer is incorrect" to Pair(false, true),
         "your selection is incorrect" to Pair(false, true)
     )
+
+    private fun normalizeMarker(line: String): String =
+        line.trim().lowercase().trimEnd(':', '.', '!').trim()
+
+    private fun parseOptExpHeader(line: String): String? {
+        val m = Regex("""^(?:설명|explanation)(?:\s*[:：]\s*(.*))?$""", RegexOption.IGNORE_CASE).matchEntire(line.trim())
+            ?: return null
+        return m.groupValues[1].trim()
+    }
+
+    private fun isQuestionEndLine(line: String): Boolean =
+        Regex("""(?:\?|？|:|\((?:select|choose)\s+[^)]+\)|(?:개\s*선택|고르시오)\.?)\s*$""", RegexOption.IGNORE_CASE)
+            .containsMatchIn(line.trim())
+
+    private fun splitBlockExplanation(block: String): Pair<String, String> {
+        val overallMatch = Regex("""(?:^|\n)\s*(?:전반적인\s*설명|Overall\s+explanation)\s*[:：]?\s*(?=\n|$)""", RegexOption.IGNORE_CASE)
+            .find(block)
+        if (overallMatch != null) {
+            val bodyPart = block.substring(0, overallMatch.range.first).trim()
+            val expPart = block.substring(overallMatch.range.last + 1).trim()
+            return Pair(bodyPart, expPart)
+        }
+
+        val rawLines = block.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+        val expIndices = rawLines.indices.filter { parseOptExpHeader(rawLines[it]) != null }
+        if (expIndices.size == 1) {
+            val expIdx = expIndices.first()
+            val isEnglishExp = rawLines[expIdx].startsWith("explanation", ignoreCase = true)
+            val hasMarkerAfter = rawLines.drop(expIdx + 1).any { markers.containsKey(normalizeMarker(it)) }
+            if (isEnglishExp && !hasMarkerAfter && expIdx >= 2) {
+                val inline = parseOptExpHeader(rawLines[expIdx]) ?: ""
+                val rest = rawLines.drop(expIdx + 1).toMutableList()
+                if (inline.isNotEmpty()) rest.add(0, inline)
+                return Pair(rawLines.take(expIdx).joinToString("\n"), rest.joinToString("\n").trim())
+            }
+        }
+        return Pair(block.trim(), "")
+    }
+
+    private fun parseQuestionBody(bodyPart: String): Pair<String, List<WrongOption>> {
+        val bodyLines = bodyPart.split("\n").map { it.trim() }.filter { it.isNotEmpty() }
+        if (bodyLines.isEmpty()) return Pair("", emptyList())
+
+        val firstMarkerIdx = bodyLines.indexOfFirst { markers.containsKey(normalizeMarker(it)) }
+        val firstExpIdx = bodyLines.indexOfFirst { parseOptExpHeader(it) != null }
+
+        var qEndIdx = 0
+        if (bodyLines.size > 1) {
+            qEndIdx = when {
+                firstExpIdx >= 0 && (firstMarkerIdx < 0 || firstExpIdx < firstMarkerIdx) ->
+                    if (firstExpIdx >= 2) firstExpIdx - 2 else 0
+                firstMarkerIdx == 1 -> 0
+                firstMarkerIdx > 1 -> {
+                    var found = -1
+                    for (j in (firstMarkerIdx - 1) downTo 0) {
+                        if (isQuestionEndLine(bodyLines[j])) {
+                            found = j
+                            break
+                        }
+                    }
+                    if (found >= 0) found else 0
+                }
+                else -> 0
+            }
+        }
+
+        val qText = bodyLines.take(qEndIdx + 1).joinToString("\n")
+        val options = mutableListOf<WrongOption>()
+        var pending: Pair<Boolean, Boolean>? = null
+        var hasCurrent = false
+        var inExplanation = false
+        val expBuffer = mutableListOf<String>()
+
+        fun flushExplanation() {
+            if (hasCurrent && inExplanation && options.isNotEmpty()) {
+                val lastIdx = options.lastIndex
+                options[lastIdx] = options[lastIdx].copy(explanation = expBuffer.joinToString("\n").trim())
+            }
+            inExplanation = false
+            expBuffer.clear()
+        }
+
+        for (i in (qEndIdx + 1) until bodyLines.size) {
+            val line = bodyLines[i]
+            val mk = markers[normalizeMarker(line)]
+            if (mk != null) {
+                flushExplanation()
+                pending = mk
+                continue
+            }
+
+            val inlineExp = parseOptExpHeader(line)
+            if (inlineExp != null) {
+                if (inExplanation) {
+                    if (expBuffer.isNotEmpty()) {
+                        val nextOptText = expBuffer.removeAt(expBuffer.lastIndex)
+                        if (hasCurrent && options.isNotEmpty()) {
+                            val lastIdx = options.lastIndex
+                            options[lastIdx] = options[lastIdx].copy(explanation = expBuffer.joinToString("\n").trim())
+                        }
+                        options.add(WrongOption(text = nextOptText, isCorrect = false, wasSelected = false, explanation = ""))
+                        hasCurrent = true
+                    }
+                    expBuffer.clear()
+                    if (inlineExp.isNotEmpty()) expBuffer.add(inlineExp)
+                    inExplanation = true
+                    continue
+                }
+                if (hasCurrent) {
+                    inExplanation = true
+                    expBuffer.clear()
+                    if (inlineExp.isNotEmpty()) expBuffer.add(inlineExp)
+                    continue
+                }
+            }
+
+            if (Regex("""^(?:도메인|domain)\s*[:：]?$""", RegexOption.IGNORE_CASE).matches(line) && options.size >= 2) {
+                flushExplanation()
+                break
+            }
+
+            if (inExplanation) {
+                expBuffer.add(line)
+            } else {
+                options.add(
+                    WrongOption(
+                        text = line,
+                        isCorrect = pending?.first == true,
+                        wasSelected = pending?.second == true,
+                        explanation = ""
+                    )
+                )
+                hasCurrent = true
+                pending = null
+            }
+        }
+
+        flushExplanation()
+        return Pair(qText, options)
+    }
 
     private val cadKeywords = mapOf(
         "designing and creating" to listOf("application scope", "guided application creator", "sys_metadata", "application file", "base table", "task", "cmdb", "studio", "protects applications", "app engine studio", "table builder", "zurich"),
@@ -336,37 +476,19 @@ object UdemyParser {
             val statusLower = m.groupValues[2].trim().lowercase()
             val isCorrect = statusLower == "정답" || statusLower == "correct"
 
-            val expSplit = block.split(Regex("""(?:^|\n)\s*(?:전반적인 설명|Overall explanation|Explanation(?=\s*\n))""", RegexOption.IGNORE_CASE))
-            val bodyLines = (expSplit.firstOrNull() ?: "").split("\n").map { it.trim() }.filter { it.isNotEmpty() }
-            val expText = if (expSplit.size > 1) expSplit.drop(1).joinToString("\n").trim() else ""
+            val (bodyPart, expText) = splitBlockExplanation(block)
+            val (qText, options) = parseQuestionBody(bodyPart)
 
-            val qText = bodyLines.firstOrNull() ?: ""
-            val correctAns = mutableListOf<String>()
-            val wrongSel = mutableListOf<String>()
-            val missed = mutableListOf<String>()
-            var pending: Pair<Boolean, Boolean>? = null
+            val correctAns = options.filter { it.isCorrect }.map { it.text }
+            val wrongSel = options.filter { !it.isCorrect && it.wasSelected }.map { it.text }
+            val missed = options.filter { it.isCorrect && !it.wasSelected }.map { it.text }
 
-            for (i in 1 until bodyLines.size) {
-                val line = bodyLines[i]
-                val norm = line.lowercase().trimEnd(':', '.', '!').trim()
-                val mk = markers[norm]
-                if (mk != null) {
-                    pending = mk
-                    continue
-                }
-                if (pending != null) {
-                    if (pending.first) {
-                        correctAns.add(line)
-                        if (!pending.second) missed.add(line)
-                    } else if (pending.second) {
-                        wrongSel.add(line)
-                    }
-                    pending = null
-                }
+            val fallbackExp = expText.ifBlank {
+                options.filter { it.isCorrect && it.explanation.isNotBlank() }.joinToString("\n") { it.explanation }
             }
 
-            val domId = classifyDomain(exam, qText, correctAns, expText)
-            val keyPt = extractKeyPoint(expText, correctAns)
+            val domId = classifyDomain(exam, qText, correctAns, fallbackExp)
+            val keyPt = extractKeyPoint(fallbackExp, correctAns)
             val matched = if (!isCorrect) findDuplicate(exam, qText, correctAns) else null
 
             var wrongStr = wrongSel.joinToString(", ")
@@ -379,6 +501,7 @@ object UdemyParser {
                 number = num,
                 isCorrect = isCorrect,
                 question = qText,
+                options = options,
                 correctAnswer = if (correctAns.isNotEmpty()) correctAns.joinToString(", ") else "(해설 참조)",
                 wrongAnswer = wrongStr,
                 keyPoint = keyPt,
@@ -483,142 +606,246 @@ object UdemyParser {
     }
 }
 
-// ==================== WEAKNESS ANALYZER & NATIVE ANDROID TTS PODCAST ====================
-data class PodcastLine(val index: Int, val isHostA: Boolean, val speaker: String, val chapter: String, val text: String)
-data class DomainRisk(val domainId: String, val number: Int, val name: String, val weight: Int, val total: Int, val doubleWrong: Int, val level: String)
-data class PodcastEpisode(val mode: String, val title: String, val rankedDomains: List<DomainRisk>, val lines: List<PodcastLine>)
+// ==================== WEAKNESS ANALYZER & NOTEBOOKLM BRIEFING GENERATOR ====================
+data class DomainRisk(
+    val domainId: String,
+    val number: Int,
+    val name: String,
+    val weight: Int,
+    val total: Int,
+    val unmastered: Int,
+    val doubleWrong: Int,
+    val riskScore: Double,
+    val level: String
+)
+
+data class MistakePattern(
+    val id: String,
+    val title: String,
+    val count: Int,
+    val advice: String
+)
+
+data class PodcastEpisode(
+    val mode: String,
+    val modeLabel: String,
+    val title: String,
+    val dDayLabel: String,
+    val featuredCount: Int,
+    val rankedDomains: List<DomainRisk>,
+    val patterns: List<MistakePattern>,
+    val notebookPrompt: String,
+    val notebookSource: String
+)
 
 object PodcastBuilder {
+    private fun cleanText(str: String?): String {
+        return (str ?: "").replace("`", "").replace(Regex("""\s+"""), " ").trim()
+    }
+
+    private fun getModeLabel(mode: String): String = when (mode) {
+        "brief" -> "시험 직전 초압축 브리핑"
+        "all" -> "미암기 오답 전체 총정리"
+        else -> "최우선 취약점 집중 공략"
+    }
+
+    fun buildPrompt(exam: ExamData, dDayLabel: String): String {
+        val targetRate = if (exam.targetPassRate > 0) exam.targetPassRate else 90
+        val examName = if (exam.fullName.isNotBlank() && exam.fullName != exam.title) {
+            "${exam.title} (${exam.fullName})"
+        } else {
+            exam.title
+        }
+        return listOf(
+            "한국어 2인 전문가 대담 형식으로 [$examName] 시험 합격 대비 오답 집중 팟캐스트를 진행해 주세요. (현재 시험일까지 $dDayLabel)",
+            "",
+            "[진행 역할 & 톤]",
+            "- 진행자 A(학습 페이스메이커): 응시자 입장에서 헷갈리는 포인트를 짚고 질문을 던지며 흐름을 이끕니다.",
+            "- 진행자 B(시니어 자격증 코치): 정답의 근거, 함정 오답과의 결정적 차이, 실전 소거법을 명쾌하게 해설합니다.",
+            "",
+            "[에피소드 구성 지침]",
+            "1. 오프닝(30초): 현재 $dDayLabel, 덤프 평균 정답률과 목표 합격선(${targetRate}%)의 차이, 그리고 취약 영역 위험도 랭킹 1~2순위를 먼저 브리핑해 주세요.",
+            "2. 2중 오답 집중 해부: 소스에서 '🔥 2중 오답' 또는 오답 횟수가 높은 문항부터 최우선으로 깊게 다뤄 주세요. 각 문항마다 [질문 핵심 -> 내가 고른 함정 오답이 왜 틀렸는지 -> 정답이 맞는 이유 -> 한 줄 암기 공식] 순서로 설명해 주세요.",
+            "3. 영문 기술 용어 발음: API, 메서드, Role, 테이블명, 프로퍼티 등 영어 원문 용어는 정확히 영어로 발음하되 개념은 자연스러운 한국어로 풀어 주세요.",
+            "4. 마무리 스피드 리콜(1분): 마지막에 핵심 문항 3~5개를 빠르게 질문하고 1초 쉬었다가 정답과 함정 포인트를 복창하며 마무리해 주세요."
+        ).joinToString("\n")
+    }
+
     fun build(exam: ExamData, stats: ExamStats, mode: String): PodcastEpisode {
+        val dDay = computeDDayLabel(exam.targetDateTime)
+        val modeLabel = getModeLabel(mode)
+        val targetRate = if (exam.targetPassRate > 0) exam.targetPassRate else 90
+
         val ranked = exam.domains.map { d ->
             val dn = exam.wrongNotes.filter { it.domainId == d.id }
             val unm = dn.count { it.mastery != "mastered" }
             val dbl = dn.count { it.wrongCount >= 2 }
-            val risk = dbl * 4.5 + unm * 2.0 + dn.sumOf { it.wrongCount } * 0.8 + if (dn.isNotEmpty()) d.weight * 0.08 else 0.0
+            val risk = dbl * 4.5 + unm * 2.0 + dn.sumOf { maxOf(1, it.wrongCount) } * 0.8 + if (dn.isNotEmpty()) d.weight * 0.08 else 0.0
             val lvl = when {
                 dbl >= 2 || risk >= 12 -> "critical"
                 dbl >= 1 || unm >= 3 || risk >= 6 -> "warning"
                 unm >= 1 -> "watch"
                 else -> "safe"
             }
-            DomainRisk(d.id, d.number, d.name, d.weight, dn.size, dbl, lvl)
-        }.sortedByDescending { it.doubleWrong * 10 + it.total }
+            DomainRisk(
+                domainId = d.id,
+                number = d.number,
+                name = d.name,
+                weight = d.weight,
+                total = dn.size,
+                unmastered = unm,
+                doubleWrong = dbl,
+                riskScore = Math.round(risk * 10.0) / 10.0,
+                level = lvl
+            )
+        }.sortedWith(compareByDescending<DomainRisk> { it.riskScore }.thenByDescending { it.weight })
 
+        val patterns = mutableListOf<MistakePattern>()
+        val trapCnt = exam.wrongNotes.count { it.myWrongAnswer.isNotBlank() }
+        val multiCnt = exam.wrongNotes.count {
+            Regex("""select\s*\d|2가지|3가지|놓친 정답""", RegexOption.IGNORE_CASE)
+                .containsMatchIn("${it.question} ${it.myWrongAnswer} ${it.correctAnswer}")
+        }
+        val apiCnt = exam.wrongNotes.count {
+            Regex("""role|역할|api|메서드|method|프로퍼티|property|플러그인|plugin|테이블|table|`[^`]+`""", RegexOption.IGNORE_CASE)
+                .containsMatchIn("${it.question} ${it.correctAnswer}")
+        }
+        if (trapCnt > 0) {
+            patterns.add(MistakePattern("trap", "유사 용어·함정 보기 혼동", trapCnt, "정답과 비슷해 보이는 오답 보기(예: 비슷한 API/Role명)를 나란히 비교해 소거하는 훈련이 필요합니다."))
+        }
+        if (multiCnt > 0) {
+            patterns.add(MistakePattern("multi", "복수 선택(Select 2·3) 부분 누락", multiCnt, "확실한 오답부터 먼저 지우고, 선택해야 할 개수(2개/3개)를 끝까지 대조하는 소거법이 효과적입니다."))
+        }
+        if (apiCnt > 0) {
+            patterns.add(MistakePattern("memorize", "정확한 명칭(Role · API · 프로퍼티) 암기", apiCnt, "스펠링 하나 차이로 갈리는 핵심 명칭은 팟캐스트 반복 청취와 플래시카드로 고착화하세요."))
+        }
+
+        val riskMap = ranked.associate { it.domainId to it.riskScore }
         val prioritized = exam.wrongNotes.sortedWith(
             compareByDescending<WrongNote> { it.wrongCount >= 2 }
                 .thenByDescending { it.wrongCount }
                 .thenByDescending { it.mastery != "mastered" }
+                .thenByDescending { riskMap[it.domainId] ?: 0.0 }
         )
 
         val featured = when (mode) {
-            "brief" -> prioritized.filter { it.mastery != "mastered" }.take(5)
-            "all" -> prioritized.filter { it.mastery != "mastered" }
-            else -> prioritized.filter { it.wrongCount >= 2 } + prioritized.filter { it.wrongCount < 2 && it.mastery != "mastered" }.take(5)
-        }.ifEmpty { prioritized.take(5) }
-
-        val lines = mutableListOf<PodcastLine>()
-        fun add(hostA: Boolean, ch: String, txt: String) {
-            lines.add(PodcastLine(lines.size, hostA, if (hostA) "지수 (진행자)" else "민준 (해설 코치)", ch, txt))
-        }
-
-        val epTitle = "${exam.title} · " + when (mode) {
-            "brief" -> "1분 초압축 브리핑"
-            "all" -> "미암기 전체 총정리"
-            else -> "최우선 취약점 집중"
-        }
-
-        add(true, "오프닝 브리핑", "안녕하세요! ${exam.title} 오답 팟캐스트입니다. 시험까지 ${computeDDayLabel(exam.targetDateTime)} 남았습니다!")
-        add(false, "오프닝 브리핑", "반갑습니다 민준입니다. 현재 누적 오답은 ${stats.totalWrongNotes}문항, 최우선 2중 오답은 ${stats.doubleWrongCount}건입니다.")
-
-        val topWeak = ranked.filter { it.total > 0 }.take(2)
-        if (topWeak.isNotEmpty()) {
-            val topMsg = "지금 가장 집중해야 할 취약 영역 1순위는 영역 ${topWeak[0].number} ${topWeak[0].name} 입니다. 오답 ${topWeak[0].total}건이 쌓여 있어요."
-            add(true, "취약 영역 진단", topMsg)
-            add(false, "취약 영역 진단", "핵심 정답과 헷갈리는 함정을 바로 짚어드릴게요!")
-        }
-
-        val domMap = exam.domains.associate { it.id to "영역 ${it.number}" }
-        featured.forEachIndexed { idx, n ->
-            val ch = if (n.wrongCount >= 2) "🔥 2중 오답 집중 해부" else "취약 오답 딥다이브"
-            val q = n.question.replace("`", "")
-            val a = n.correctAnswer.replace("`", "")
-            val w = n.myWrongAnswer.replace("`", "")
-            val k = n.keyPoint.replace("`", "")
-            add(true, ch, "${if (n.wrongCount >= 2) "최우선 ${n.wrongCount}중 오답! " else "${idx + 1}번, "}${domMap[n.domainId] ?: ""} 문제입니다. $q${if (w.isNotBlank()) " 여기서 '$w'로 헷갈리기 쉬웠죠?" else ""}")
-            add(false, ch, "정답은 '$a'입니다.${if (k.isNotBlank()) " 핵심 포인트! $k" else ""}")
-        }
-        add(false, "마무리", "문제를 풀고 유데미 결과를 붙여넣으면 다음 에피소드가 자동 업데이트됩니다. 합격 파이팅!")
-
-        return PodcastEpisode(mode, epTitle, ranked, lines)
-    }
-}
-
-class AndroidPodcastPlayer(context: Context, private val onStateChange: (Int, Boolean) -> Unit) {
-    private var tts: TextToSpeech? = null
-    private var ready = false
-    private var currentEpisode: PodcastEpisode? = null
-    private var currentIdx = -1
-    private var playing = false
-    var speechRate: Float = 1.05f
-
-    init {
-        tts = TextToSpeech(context.applicationContext) { status ->
-            if (status == TextToSpeech.SUCCESS) {
-                tts?.language = Locale.KOREAN
-                ready = true
+            "brief" -> prioritized.filter { it.mastery != "mastered" }.take(5).ifEmpty { prioritized.take(4) }
+            "all" -> prioritized.filter { it.mastery != "mastered" }.ifEmpty { prioritized.take(10) }
+            else -> {
+                val doubles = prioritized.filter { it.wrongCount >= 2 }
+                val others = prioritized.filter { it.wrongCount < 2 && it.mastery != "mastered" }
+                val targetLen = maxOf(6, doubles.size + 3)
+                (doubles + others).take(minOf(10, targetLen)).ifEmpty { prioritized.take(6) }
             }
         }
-        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
-            override fun onDone(utteranceId: String?) {
-                if (playing) {
-                    val next = currentIdx + 1
-                    val ep = currentEpisode
-                    if (ep != null && next < ep.lines.size) {
-                        speakAt(next)
-                    } else {
-                        playing = false
-                        currentIdx = -1
-                        onStateChange(-1, false)
-                    }
+
+        val epTitle = "${exam.title} · $modeLabel"
+        val prompt = buildPrompt(exam, dDay)
+        val domMap = exam.domains.associate { it.id to "영역 ${it.number}. ${cleanText(it.name)}" }
+        val nowStr = ZonedDateTime.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"))
+        val badge = exam.badge.ifBlank { "CERT" }
+
+        val sb = StringBuilder()
+        sb.appendLine("# [$badge] ${exam.title} — NotebookLM 심층 취약점 브리핑")
+        sb.appendLine()
+        sb.appendLine("- **자격증:** ${exam.fullName.ifBlank { exam.title }}")
+        sb.appendLine("- **시험 D-Day:** $dDay (${exam.targetDateTime.ifBlank { "-" }})")
+        sb.appendLine("- **브리핑 모드:** $modeLabel")
+        sb.appendLine("- **생성 시각:** $nowStr")
+        sb.appendLine()
+
+        sb.appendLine("## 1. 현재 성적 및 합격선 진단")
+        val avg = stats.avgDumpPct
+        if (avg != null) {
+            val gap = Math.round((targetRate - avg) * 10.0) / 10.0
+            val statusTxt = if (avg >= targetRate) {
+                "목표 합격선(${targetRate}%) 이상 도달 (+${Math.abs(gap)}%p 여유)"
+            } else {
+                "목표 합격선(${targetRate}%)까지 ${gap}%p 추가 향상 필요"
+            }
+            sb.appendLine("- **덤프 평균 정답률:** ${avg}% ($statusTxt)")
+        } else {
+            sb.appendLine("- **덤프 평균 정답률:** 미기록 (목표 합격선 ${targetRate}%)")
+        }
+        sb.appendLine("- **덤프 진행 현황:** 총 ${stats.totalTests}세트 중 ${stats.recordedTests}세트 응시 (목표 달성 ${stats.passedTests}세트)")
+        sb.appendLine("- **누적 오답 노트:** 총 ${stats.totalWrongNotes}문항 (🔥 2중 이상 반복 오답 ${stats.doubleWrongCount}건 · 암기 완료 ${stats.masteredCount}건 / 암기율 ${stats.masteryPct}%)")
+        sb.appendLine("- **이번 브리핑 선별 문항:** ${featured.size}문항")
+        sb.appendLine()
+
+        sb.appendLine("## 2. 취약 영역 위험도 랭킹")
+        if (ranked.isNotEmpty()) {
+            sb.appendLine("| 순위 | 영역 | 출제 비중 | 누적 오답 | 미암기 | 2중 오답 | 위험도 | 상태 |")
+            sb.appendLine("| --- | --- | ---: | ---: | ---: | ---: | ---: | --- |")
+            ranked.forEachIndexed { idx, d ->
+                val sev = when (d.level) {
+                    "critical" -> "🔴 집중 보완"
+                    "warning" -> "🟠 주의"
+                    "watch" -> "🔵 점검"
+                    else -> "🟢 양호"
                 }
+                sb.appendLine("| ${idx + 1} | 영역 ${d.number}. ${cleanText(d.name)} | ${d.weight}% | ${d.total}건 | ${d.unmastered}건 | ${d.doubleWrong}건 | ${d.riskScore} | $sev |")
             }
-            @Deprecated("Deprecated in Java")
-            override fun onError(utteranceId: String?) {
-                playing = false
-                onStateChange(currentIdx, false)
+        } else {
+            sb.appendLine("- 등록된 시험 영역 정보가 없습니다.")
+        }
+        sb.appendLine()
+
+        sb.appendLine("## 3. 실수 패턴 정밀 진단")
+        if (patterns.isNotEmpty()) {
+            patterns.forEachIndexed { idx, p ->
+                sb.appendLine("${idx + 1}. **${p.title} (${p.count}문항)**")
+                sb.appendLine("   - 처방: ${p.advice}")
             }
-        })
-    }
+        } else {
+            sb.appendLine("- 아직 누적된 오답 패턴이 충분하지 않습니다. 오답이 쌓이면 자동 분석됩니다.")
+        }
+        sb.appendLine()
 
-    fun play(ep: PodcastEpisode, startIdx: Int = 0) {
-        if (!ready) return
-        currentEpisode = ep
-        playing = true
-        speakAt(startIdx.coerceIn(0, (ep.lines.size - 1).coerceAtLeast(0)))
-    }
+        sb.appendLine("## 4. 선택된 핵심 오답 문항 심층 분석 (${featured.size}문항)")
+        if (featured.isNotEmpty()) {
+            featured.forEachIndexed { idx, n ->
+                val dl = domMap[n.domainId] ?: "핵심 영역"
+                val wc = maxOf(1, n.wrongCount)
+                val pTag = if (wc >= 2) "🔥 ${wc}중 오답 (최우선 집중)" else "${wc}회 오답"
+                val mTag = if (n.mastery == "mastered") "암기 완료" else "미암기"
 
-    private fun speakAt(idx: Int) {
-        val ep = currentEpisode ?: return
-        if (idx < 0 || idx >= ep.lines.size) return
-        currentIdx = idx
-        onStateChange(idx, true)
-        val line = ep.lines[idx]
-        tts?.setSpeechRate(if (line.isHostA) speechRate else (speechRate * 0.96f))
-        tts?.setPitch(if (line.isHostA) 1.08f else 0.90f)
-        val params = Bundle()
-        tts?.speak(line.text, TextToSpeech.QUEUE_FLUSH, params, "line-$idx-${UUID.randomUUID()}")
-    }
+                sb.appendLine("### 문항 ${idx + 1}. [$dl] $pTag · $mTag")
+                sb.appendLine("- **질문:** ${cleanText(n.question)}")
+                sb.appendLine("- **정답:** ${cleanText(n.correctAnswer)}")
+                if (n.myWrongAnswer.isNotBlank()) {
+                    sb.appendLine("- **내가 고른 함정 오답:** ${cleanText(n.myWrongAnswer)}")
+                }
+                if (n.keyPoint.isNotBlank()) {
+                    sb.appendLine("- **핵심 암기 포인트:** ${cleanText(n.keyPoint)}")
+                }
+                if (n.source.isNotBlank()) {
+                    sb.appendLine("- **출처:** ${cleanText(n.source)}")
+                }
+                sb.appendLine("- **오답 횟수:** ${wc}회")
+                sb.appendLine()
+            }
 
-    fun stop() {
-        playing = false
-        currentIdx = -1
-        tts?.stop()
-        onStateChange(-1, false)
-    }
+            sb.appendLine("## 5. 마무리 스피드 리콜 퀴즈용 정답표")
+            featured.take(6).forEachIndexed { idx, n ->
+                val qClean = cleanText(n.question)
+                val qShort = if (qClean.length > 85) qClean.take(82) + "..." else qClean
+                val trap = if (n.myWrongAnswer.isNotBlank()) " (함정: ${cleanText(n.myWrongAnswer)})" else ""
+                sb.appendLine("${idx + 1}. **Q:** $qShort -> **정답:** ${cleanText(n.correctAnswer)}$trap")
+            }
+        } else {
+            sb.appendLine("- 현재 등록된 오답 문항이 없습니다. 유데미 풀이를 붙여넣거나 오답을 등록하면 자동 생성됩니다.")
+        }
 
-    fun release() {
-        tts?.stop()
-        tts?.shutdown()
+        return PodcastEpisode(
+            mode = mode,
+            modeLabel = modeLabel,
+            title = epTitle,
+            dDayLabel = dDay,
+            featuredCount = featured.size,
+            rankedDomains = ranked,
+            patterns = patterns,
+            notebookPrompt = prompt,
+            notebookSource = sb.toString()
+        )
     }
 }

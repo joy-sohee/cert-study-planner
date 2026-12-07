@@ -11,8 +11,24 @@
     domainId: 'all',
     currentIndex: 0,
     flipped: false,
-    shuffledOrder: null // null or array of note IDs
+    shuffledOrder: null, // null or array of note IDs
+    selectedIndices: new Set()
   };
+
+  function clearSelection() {
+    viewState.selectedIndices.clear();
+  }
+
+  function toggleChoice(optIdx, isMulti) {
+    if (viewState.flipped) return;
+    if (isMulti) {
+      if (viewState.selectedIndices.has(optIdx)) viewState.selectedIndices.delete(optIdx);
+      else viewState.selectedIndices.add(optIdx);
+    } else {
+      viewState.selectedIndices.clear();
+      viewState.selectedIndices.add(optIdx);
+    }
+  }
 
   function getDeck(exam) {
     let cards = exam.wrongNotes.filter((n) => {
@@ -44,11 +60,13 @@
     viewState.shuffledOrder = ids;
     viewState.currentIndex = 0;
     viewState.flipped = false;
+    viewState.selectedIndices.clear();
   }
 
   function resetPosition() {
     viewState.currentIndex = 0;
     viewState.flipped = false;
+    viewState.selectedIndices.clear();
   }
 
   function toggleFlip() {
@@ -64,6 +82,7 @@
     if (!deck.length) return;
     viewState.currentIndex = (viewState.currentIndex + delta + deck.length) % deck.length;
     viewState.flipped = false;
+    viewState.selectedIndices.clear();
   }
 
   function render(exam) {
@@ -85,6 +104,114 @@
 
     const dom = card ? domainMap[card.domainId] : null;
     const wc = card ? card.wrongCount || 1 : 1;
+    const options = card && Array.isArray(card.options) ? card.options : [];
+    const hasOptions = options.length > 0;
+    const correctCount = options.filter((o) => o.isCorrect).length;
+    const isMulti = correctCount > 1;
+    const pickedSet = viewState.selectedIndices;
+
+    const frontOptionsHtml = hasOptions
+      ? `
+        <div class="fc-options-wrap" data-no-flip="true">
+          <div class="note-options-hint" style="margin-top:14px;">
+            ${isMulti ? `복수 선택 (${correctCount}개 선택) · 보기를 고른 뒤 정답 확인을 눌러 주세요.` : '보기를 선택한 뒤 [정답 확인 (뒤집기)] 또는 Space를 누르세요.'}
+          </div>
+          <div class="note-options-list">
+            ${options
+              .map((opt, idx) => {
+                const isPicked = pickedSet.has(idx);
+                const markerChar = isMulti ? (isPicked ? '☑' : '☐') : (isPicked ? '●' : '○');
+                return `
+                  <button type="button"
+                    class="note-option-card interactive ${isPicked ? 'selected' : ''}"
+                    data-action="fc-select-choice"
+                    data-option-idx="${idx}"
+                    data-multi="${isMulti}">
+                    <span class="note-option-indicator ${isMulti ? 'square' : 'circle'} ${isPicked ? 'checked' : ''}">${markerChar}</span>
+                    <span class="note-option-text">${formatRichText(opt.text)}</span>
+                  </button>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+        <div class="fc-flip-cta-row">
+          <button type="button" class="btn ${pickedSet.size > 0 ? 'btn-primary' : 'btn-secondary'}" data-action="fc-flip">
+            ✓ 정답 확인 (뒤집기)
+          </button>
+        </div>
+      `
+      : '';
+
+    const backBodyHtml = hasOptions
+      ? `
+        <div class="note-options-list">
+          ${options
+            .map((opt, idx) => {
+              const isPicked = pickedSet.has(idx);
+              let stateCls = 'neutral';
+              let statusBadge = '';
+              let indHtml = `<span class="note-option-indicator ${isMulti ? 'square' : 'circle'}">${isMulti ? '☐' : '○'}</span>`;
+
+              if (opt.isCorrect) {
+                stateCls = 'correct';
+                indHtml = '<span class="note-option-indicator-badge ok">✓</span>';
+                statusBadge = isPicked
+                  ? '<span class="note-opt-badge ok">답변이 옳습니다</span>'
+                  : '<span class="note-opt-badge ok">정답</span>';
+              } else if (isPicked) {
+                stateCls = 'wrong';
+                indHtml = '<span class="note-option-indicator-badge err">✕</span>';
+                statusBadge = '<span class="note-opt-badge err">답변이 틀립니다</span>';
+              } else if (opt.wasSelected) {
+                stateCls = 'wrong';
+                indHtml = '<span class="note-option-indicator-badge err">✕</span>';
+                statusBadge = '<span class="note-opt-badge err-prev">이전 내 오답</span>';
+              }
+
+              return `
+                <div class="note-option-card revealed ${stateCls}">
+                  <div class="note-option-row">
+                    ${indHtml}
+                    <div class="note-option-main">
+                      ${statusBadge ? `<div class="note-opt-status-row">${statusBadge}</div>` : ''}
+                      <div class="note-option-text">${formatRichText(opt.text)}</div>
+                      ${
+                        opt.explanation
+                          ? `
+                            <div class="note-option-exp">
+                              <span class="note-option-exp-label">설명</span>
+                              <div class="note-option-exp-body">${formatRichText(opt.explanation)}</div>
+                            </div>
+                          `
+                          : ''
+                      }
+                    </div>
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
+        ${
+          card.keyPoint
+            ? `<div class="flip-answer-keypoint" style="margin-top:12px;"><strong>핵심 포인트:</strong> ${formatRichText(card.keyPoint)}</div>`
+            : ''
+        }
+      `
+      : `
+        <div class="flip-answer-main">${card ? formatRichText(card.correctAnswer) : ''}</div>
+        ${
+          card && card.keyPoint
+            ? `<div class="flip-answer-keypoint"><strong>핵심 포인트:</strong> ${formatRichText(card.keyPoint)}</div>`
+            : ''
+        }
+        ${
+          card && card.myWrongAnswer
+            ? `<div class="flip-answer-wrong">주의(헷갈린 오답): ${formatRichText(card.myWrongAnswer)}</div>`
+            : ''
+        }
+      `;
 
     return `
       <div class="page-header">
@@ -159,32 +286,27 @@
                     </div>
 
                     <div class="flip-face-center">
-                      <div style="font-size:12px;font-weight:800;color:var(--brand-accent);letter-spacing:0.08em;margin-bottom:10px;">QUESTION</div>
-                      <div class="flip-question-text">${formatRichText(card.question)}</div>
+                      <div class="flip-center-inner ${hasOptions ? 'has-options' : ''}">
+                        <div class="flip-face-kicker">QUESTION</div>
+                        <div class="flip-question-text ${hasOptions ? 'has-options' : ''}">${formatRichText(card.question)}</div>
+                        ${frontOptionsHtml}
+                      </div>
                     </div>
 
-                    <div class="flip-face-hint">카드를 클릭하거나 Space 키를 눌러 정답을 확인하세요</div>
+                    <div class="flip-face-hint">${hasOptions ? '보기 선택 후 [정답 확인 (뒤집기)] 또는 Space 키를 누르세요' : '카드를 클릭하거나 Space 키를 눌러 정답을 확인하세요'}</div>
                   </div>
 
                   <!-- Back -->
                   <div class="flip-face back">
                     <div class="flip-face-top">
-                      <span class="badge badge-success">ANSWER · 핵심 정답</span>
+                      <span class="badge badge-success">${hasOptions ? 'ANSWER · 채점 결과' : 'ANSWER · 핵심 정답'}</span>
                       ${wc >= 2 ? `<span class="badge badge-danger">🔥 ${wc}중 오답</span>` : ''}
                     </div>
 
                     <div class="flip-face-center">
-                      <div class="flip-answer-main">${formatRichText(card.correctAnswer)}</div>
-                      ${
-                        card.keyPoint
-                          ? `<div class="flip-answer-keypoint"><strong>핵심 포인트:</strong> ${formatRichText(card.keyPoint)}</div>`
-                          : ''
-                      }
-                      ${
-                        card.myWrongAnswer
-                          ? `<div class="flip-answer-wrong">주의(헷갈린 오답): ${formatRichText(card.myWrongAnswer)}</div>`
-                          : ''
-                      }
+                      <div class="flip-center-inner ${hasOptions ? 'has-options' : ''}">
+                        ${backBodyHtml}
+                      </div>
                     </div>
 
                     <div class="flip-face-hint">다시 클릭하면 앞면으로 돌아갑니다</div>
@@ -239,6 +361,8 @@
   global.ViewFlashcards = {
     viewState,
     getDeck,
+    clearSelection,
+    toggleChoice,
     shuffleDeck,
     resetPosition,
     toggleFlip,

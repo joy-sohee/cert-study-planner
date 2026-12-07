@@ -167,7 +167,7 @@
               <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:8px;">
                 <span class="udemy-strip-label" style="margin:0;">🎓 유데미(Udemy) 문제 풀이 바로가기 · 완료 후 결과 붙여넣기</span>
                 <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                  <button type="button" class="btn btn-xs btn-secondary" data-nav="podcast">🎙️ 취약점 팟캐스트 듣기</button>
+                  <button type="button" class="btn btn-xs btn-secondary" data-nav="podcast">🎙️ NotebookLM 팟캐스트</button>
                   <button type="button" class="btn btn-xs btn-accent" data-action="open-udemy-analyzer">📥 풀이 히스토리 분석·정리</button>
                 </div>
               </div>

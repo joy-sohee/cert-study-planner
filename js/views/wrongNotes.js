@@ -10,8 +10,40 @@
     tab: 'all', // 'all' | 'double' | 'review' | 'mastered'
     domainId: 'all',
     search: '',
-    sort: 'wrongDesc' // 'wrongDesc' | 'newest' | 'domain'
+    sort: 'wrongDesc', // 'wrongDesc' | 'newest' | 'domain'
+    revealedIds: new Set(),
+    selectedChoices: new Map() // noteId -> Set<number>
   };
+
+  function toggleChoice(noteId, optIdx, isMulti) {
+    if (viewState.revealedIds.has(noteId)) return;
+    let picked = viewState.selectedChoices.get(noteId);
+    if (!picked) {
+      picked = new Set();
+      viewState.selectedChoices.set(noteId, picked);
+    }
+    if (isMulti) {
+      if (picked.has(optIdx)) picked.delete(optIdx);
+      else picked.add(optIdx);
+    } else {
+      picked.clear();
+      picked.add(optIdx);
+    }
+  }
+
+  function revealNote(noteId) {
+    viewState.revealedIds.add(noteId);
+  }
+
+  function hideNote(noteId) {
+    viewState.revealedIds.delete(noteId);
+    viewState.selectedChoices.delete(noteId);
+  }
+
+  function resetInteractiveState() {
+    viewState.revealedIds.clear();
+    viewState.selectedChoices.clear();
+  }
 
   function getDomainMap(exam) {
     const map = {};
@@ -33,7 +65,8 @@
 
       if (q) {
         const domName = domainMap[n.domainId] ? domainMap[n.domainId].name : '';
-        const haystack = [n.question, n.correctAnswer, n.myWrongAnswer, n.keyPoint, n.source, domName]
+        const optText = Array.isArray(n.options) ? n.options.map((o) => `${o.text} ${o.explanation || ''}`).join(' ') : '';
+        const haystack = [n.question, n.correctAnswer, n.myWrongAnswer, n.keyPoint, n.source, domName, optText]
           .join(' ')
           .toLowerCase();
         if (!haystack.includes(q)) return false;
@@ -145,6 +178,153 @@
                   const wc = note.wrongCount || 1;
                   const isDouble = wc >= 2;
                   const isMastered = note.mastery === 'mastered';
+                  const options = Array.isArray(note.options) ? note.options : [];
+                  const hasOptions = options.length > 0;
+                  const isRevealed = viewState.revealedIds.has(note.id);
+                  const pickedSet = viewState.selectedChoices.get(note.id) || new Set();
+                  const correctCount = options.filter((o) => o.isCorrect).length;
+                  const isMulti = correctCount > 1;
+
+                  let bodyHtml = '';
+                  if (hasOptions) {
+                    if (!isRevealed) {
+                      bodyHtml = `
+                        <div class="note-options-hint">
+                          ${isMulti ? `복수 선택 (${correctCount}개 선택) · 보기를 고른 뒤 정답 확인을 눌러 주세요.` : '정답을 바로 보지 않고 보기를 선택한 뒤 정답을 확인해 보세요.'}
+                        </div>
+                        <div class="note-options-list">
+                          ${options
+                            .map((opt, idx) => {
+                              const isPicked = pickedSet.has(idx);
+                              const markerChar = isMulti ? (isPicked ? '☑' : '☐') : (isPicked ? '●' : '○');
+                              return `
+                                <button type="button"
+                                  class="note-option-card interactive ${isPicked ? 'selected' : ''}"
+                                  data-action="note-select-option"
+                                  data-note-id="${escapeHtml(note.id)}"
+                                  data-option-idx="${idx}"
+                                  data-multi="${isMulti}">
+                                  <span class="note-option-indicator ${isMulti ? 'square' : 'circle'} ${isPicked ? 'checked' : ''}">${markerChar}</span>
+                                  <span class="note-option-text">${formatRichText(opt.text)}</span>
+                                </button>
+                              `;
+                            })
+                            .join('')}
+                        </div>
+                        <div class="note-reveal-bar">
+                          <button type="button" class="btn btn-sm ${pickedSet.size > 0 ? 'btn-primary' : 'btn-secondary'}" data-action="note-reveal-answer" data-note-id="${escapeHtml(note.id)}">
+                            ${pickedSet.size > 0 ? '✓ 정답 확인' : '👁️ 정답 · 해설 바로 보기'}
+                          </button>
+                        </div>
+                      `;
+                    } else {
+                      bodyHtml = `
+                        <div class="note-options-list">
+                          ${options
+                            .map((opt, idx) => {
+                              const isPicked = pickedSet.has(idx);
+                              let stateCls = 'neutral';
+                              let statusBadge = '';
+                              let indHtml = `<span class="note-option-indicator ${isMulti ? 'square' : 'circle'}">${isMulti ? '☐' : '○'}</span>`;
+
+                              if (opt.isCorrect) {
+                                stateCls = 'correct';
+                                indHtml = '<span class="note-option-indicator-badge ok">✓</span>';
+                                statusBadge = isPicked
+                                  ? '<span class="note-opt-badge ok">답변이 옳습니다</span>'
+                                  : '<span class="note-opt-badge ok">정답</span>';
+                              } else if (isPicked) {
+                                stateCls = 'wrong';
+                                indHtml = '<span class="note-option-indicator-badge err">✕</span>';
+                                statusBadge = '<span class="note-opt-badge err">답변이 틀립니다</span>';
+                              } else if (opt.wasSelected) {
+                                stateCls = 'wrong';
+                                indHtml = '<span class="note-option-indicator-badge err">✕</span>';
+                                statusBadge = '<span class="note-opt-badge err-prev">이전 내 오답</span>';
+                              }
+
+                              return `
+                                <div class="note-option-card revealed ${stateCls}">
+                                  <div class="note-option-row">
+                                    ${indHtml}
+                                    <div class="note-option-main">
+                                      ${statusBadge ? `<div class="note-opt-status-row">${statusBadge}</div>` : ''}
+                                      <div class="note-option-text">${formatRichText(opt.text)}</div>
+                                      ${
+                                        opt.explanation
+                                          ? `
+                                            <div class="note-option-exp">
+                                              <span class="note-option-exp-label">설명</span>
+                                              <div class="note-option-exp-body">${formatRichText(opt.explanation)}</div>
+                                            </div>
+                                          `
+                                          : ''
+                                      }
+                                    </div>
+                                  </div>
+                                </div>
+                              `;
+                            })
+                            .join('')}
+                        </div>
+                        ${
+                          note.keyPoint
+                            ? `
+                              <div class="note-keypoint">
+                                <strong>핵심 암기 포인트:</strong> ${formatRichText(note.keyPoint)}
+                              </div>
+                            `
+                            : ''
+                        }
+                        <div class="note-reveal-bar">
+                          <button type="button" class="btn btn-sm btn-secondary" data-action="note-hide-answer" data-note-id="${escapeHtml(note.id)}">
+                            ↺ 다시 풀기 (가리기)
+                          </button>
+                        </div>
+                      `;
+                    }
+                  } else if (!isRevealed) {
+                    bodyHtml = `
+                      <div class="note-reveal-bar">
+                        <button type="button" class="btn btn-sm btn-secondary" data-action="note-reveal-answer" data-note-id="${escapeHtml(note.id)}">
+                          👁️ 정답 · 해설 보기
+                        </button>
+                      </div>
+                    `;
+                  } else {
+                    bodyHtml = `
+                      <div class="note-answers-grid">
+                        <div class="note-answer-box correct">
+                          <span class="note-box-label">정답 (Correct Answer)</span>
+                          <div>${formatRichText(note.correctAnswer)}</div>
+                        </div>
+                        ${
+                          note.myWrongAnswer
+                            ? `
+                              <div class="note-answer-box wrong">
+                                <span class="note-box-label">내가 선택한 오답 / 주의 함정</span>
+                                <div>${formatRichText(note.myWrongAnswer)}</div>
+                              </div>
+                            `
+                            : ''
+                        }
+                      </div>
+                      ${
+                        note.keyPoint
+                          ? `
+                            <div class="note-keypoint">
+                              <strong>핵심 암기 포인트:</strong> ${formatRichText(note.keyPoint)}
+                            </div>
+                          `
+                          : ''
+                      }
+                      <div class="note-reveal-bar">
+                        <button type="button" class="btn btn-sm btn-secondary" data-action="note-hide-answer" data-note-id="${escapeHtml(note.id)}">
+                          🙈 정답 · 해설 가리기
+                        </button>
+                      </div>
+                    `;
+                  }
 
                   return `
                     <article class="note-card ${isDouble ? 'double-wrong' : ''} ${isMastered ? 'mastered' : ''}">
@@ -165,32 +345,7 @@
 
                       <h3 class="note-question">${formatRichText(note.question)}</h3>
 
-                      <div class="note-answers-grid">
-                        <div class="note-answer-box correct">
-                          <span class="note-box-label">정답 (Correct Answer)</span>
-                          <div>${formatRichText(note.correctAnswer)}</div>
-                        </div>
-                        ${
-                          note.myWrongAnswer
-                            ? `
-                              <div class="note-answer-box wrong">
-                                <span class="note-box-label">내가 선택한 오답 / 주의 함정</span>
-                                <div>${formatRichText(note.myWrongAnswer)}</div>
-                              </div>
-                            `
-                            : ''
-                        }
-                      </div>
-
-                      ${
-                        note.keyPoint
-                          ? `
-                            <div class="note-keypoint">
-                              <strong>핵심 암기 포인트:</strong> ${formatRichText(note.keyPoint)}
-                            </div>
-                          `
-                          : ''
-                      }
+                      ${bodyHtml}
 
                       <div class="note-footer">
                         <button type="button" class="btn btn-xs ${isMastered ? 'btn-secondary' : 'btn-accent'}" data-action="toggle-note-mastery" data-note-id="${escapeHtml(note.id)}">
@@ -228,6 +383,10 @@
 
   global.ViewWrongNotes = {
     viewState,
+    toggleChoice,
+    revealNote,
+    hideNote,
+    resetInteractiveState,
     render
   };
 })(window);

@@ -1,10 +1,10 @@
 // js/views/podcast.js
-// Weakness Diagnosis & Auto-Updating 2-Host Audio Podcast Studio View
+// Google NotebookLM Deep Weakness Source Studio View
 
 (function (global) {
   'use strict';
 
-  const { escapeHtml, formatRichText, formatSeconds, icon } = global.CertUtils;
+  const { escapeHtml } = global.CertUtils;
 
   function formatUpdatedTime(iso) {
     if (!iso) return '방금 업데이트됨';
@@ -19,41 +19,35 @@
   function render(exam) {
     const { episode } = global.CertPodcast.ensureFreshEpisode(exam, false);
     const ps = global.CertPodcast.getState();
-    const { analysis, chapters, lines } = episode;
-    const isPlayingActive = ps.playing && !ps.paused;
-    const progressPct =
-      lines.length > 0 && ps.currentLineIdx >= 0
-        ? Math.round(((ps.currentLineIdx + 1) / lines.length) * 100)
-        : 0;
+    const { analysis, notebookSource, notebookPrompt } = episode;
+    const lineCount = notebookSource ? notebookSource.split('\n').length : 0;
+    const charCount = notebookSource ? notebookSource.length : 0;
 
     return `
       <div class="page-header">
         <div>
-          <h1 class="page-title">🎙️ 취약점 분석 &amp; 오답 팟캐스트</h1>
-          <p class="page-subtitle">${escapeHtml(exam.title)} · 문제를 풀고 오답이 추가될 때마다 취약점을 재분석해 2인 대화형 오디오 팟캐스트를 자동 업데이트합니다.</p>
+          <h1 class="page-title">🎙️ NotebookLM 팟캐스트</h1>
+          <p class="page-subtitle">${escapeHtml(exam.title)} · 오답·덤프 데이터가 바뀔 때마다 Google NotebookLM AI 오디오 오버뷰용 심층 취약점 소스를 자동 생성합니다.</p>
         </div>
         <div class="header-actions">
           <button type="button" class="btn btn-accent" data-action="open-udemy-analyzer">
-            📥 유데미 풀이 분석 → 팟캐스트 갱신
+            📥 유데미 풀이 분석 → 소스 갱신
           </button>
         </div>
       </div>
 
-      <!-- Studio Audio Player Hero Card -->
+      <!-- NotebookLM Studio Hero Card -->
       <section class="podcast-hero">
         <div class="podcast-hero-top">
           <div>
             <div class="podcast-live-badges">
-              <span class="badge" style="background:rgba(98,216,78,0.2);color:#62D84E;">✨ 자동 업데이트 · ${escapeHtml(formatUpdatedTime(episode.generatedAt))}</span>
+              <span class="badge" style="background:rgba(98,216,78,0.2);color:#62D84E;">✨ 자동 최신화 · ${escapeHtml(formatUpdatedTime(episode.generatedAt))}</span>
+              <span class="badge" style="background:rgba(255,255,255,0.14);color:#FFFFFF;">${escapeHtml(episode.dDayLabel || 'D-Day')}</span>
               <span class="badge" style="background:rgba(255,255,255,0.14);color:#FFFFFF;">핵심 오답 ${episode.featuredCount}문항</span>
-              <span class="badge" style="background:rgba(255,255,255,0.14);color:#FFFFFF;">예상 약 ${formatSeconds(episode.estSeconds)}</span>
+              <span class="badge" style="background:rgba(28,176,246,0.22);color:#93E2FF;">Google NotebookLM 전용</span>
             </div>
             <h2 class="podcast-ep-title">${escapeHtml(exam.title)} · ${escapeHtml(episode.modeLabel)}</h2>
-            <p class="podcast-ep-sub">진행자 지수 &amp; 해설 코치 민준 · 출퇴근·산책 중 귀로 복습하는 맞춤형 오답 브리핑</p>
-          </div>
-
-          <div class="podcast-eq ${isPlayingActive ? 'active' : ''}" aria-hidden="true">
-            <span></span><span></span><span></span><span></span><span></span>
+            <p class="podcast-ep-sub">자연스러운 AI 2인 전문가 오디오 오버뷰를 위한 맞춤형 취약점 브리핑 소스 &amp; 맞춤 프롬프트 스튜디오</p>
           </div>
         </div>
 
@@ -66,61 +60,43 @@
             📚 미암기 오답 전체
           </button>
           <button type="button" class="podcast-mode-btn ${ps.mode === 'brief' ? 'active' : ''}" data-action="podcast-mode" data-mode="brief">
-            ⚡ 1분 초압축 브리핑
+            ⚡ 시험 직전 초압축
           </button>
         </div>
 
-        <!-- Playback Progress -->
-        <div class="podcast-progress-wrap">
-          <div class="podcast-progress-track">
-            <div class="podcast-progress-fill" id="podcast-progress-fill" style="width:${progressPct}%"></div>
+        <!-- 3-Step Guide -->
+        <div class="nlm-steps-grid">
+          <div class="nlm-step-card">
+            <span class="nlm-step-num">STEP 1</span>
+            <strong>소스 복사 또는 .md 저장</strong>
+            <span>아래 버튼으로 취약점 브리핑을 복사하거나 Markdown 파일을 저장하세요.</span>
           </div>
-          <div class="podcast-progress-meta">
-            <span id="podcast-line-counter">${ps.currentLineIdx >= 0 ? `${ps.currentLineIdx + 1} / ${lines.length} 대사 재생 중` : `총 ${lines.length}개 대사 준비 완료`}</span>
-            <span>${progressPct}%</span>
+          <div class="nlm-step-card">
+            <span class="nlm-step-num">STEP 2</span>
+            <strong>NotebookLM 열기</strong>
+            <span>새 노트북을 만들고 복사한 텍스트를 붙여넣거나 .md 파일을 드래그 업로드하세요.</span>
           </div>
-        </div>
-
-        <!-- Controls -->
-        <div class="podcast-controls-row">
-          <div class="podcast-transport">
-            <button type="button" class="podcast-ctrl-btn" data-action="podcast-prev" title="이전 대사">⏮</button>
-            <button type="button" class="podcast-play-btn" data-action="podcast-toggle-play" id="podcast-play-btn">
-              ${isPlayingActive ? `${icon('pause')} 일시정지` : `${icon('play')} ${ps.paused ? '이어 듣기' : '팟캐스트 재생'}`}
-            </button>
-            <button type="button" class="podcast-ctrl-btn" data-action="podcast-next" title="다음 대사">⏭</button>
-            <button type="button" class="podcast-ctrl-btn" data-action="podcast-stop" title="정지">⏹</button>
-          </div>
-
-          <div class="podcast-speed-group">
-            ${[0.85, 1.05, 1.25, 1.45]
-              .map(
-                (r) => `
-                  <button type="button" class="podcast-speed-btn ${Math.abs(ps.rate - r) < 0.05 ? 'active' : ''}" data-action="podcast-rate" data-rate="${r}">
-                    ${r}x
-                  </button>
-                `
-              )
-              .join('')}
-          </div>
-
-          <div class="podcast-export-group">
-            <button type="button" class="podcast-ghost-btn" data-action="podcast-copy-script">📋 대본 복사</button>
-            <button type="button" class="podcast-ghost-btn" data-action="podcast-download-script">💾 .txt 저장</button>
+          <div class="nlm-step-card">
+            <span class="nlm-step-num">STEP 3</span>
+            <strong>오디오 오버뷰 + 맞춤 프롬프트</strong>
+            <span>Studio → 오디오 오버뷰 맞춤 설정에 아래 맞춤 프롬프트를 붙여넣고 생성하세요!</span>
           </div>
         </div>
 
-        <!-- Chapter Jump Chips -->
-        <div class="podcast-chapters">
-          ${chapters
-            .map(
-              (ch) => `
-                <button type="button" class="podcast-chapter-chip" data-action="podcast-jump-line" data-line-idx="${ch.startIdx}">
-                  ▶ ${escapeHtml(ch.title)}
-                </button>
-              `
-            )
-            .join('')}
+        <!-- 4 One-Click Action Buttons -->
+        <div class="nlm-actions-row">
+          <button type="button" class="nlm-action-btn nlm-primary-btn" data-action="podcast-copy-source">
+            📋 전체 소스 복사
+          </button>
+          <button type="button" class="nlm-action-btn nlm-secondary-btn" data-action="podcast-download-md">
+            💾 .md 파일 저장
+          </button>
+          <button type="button" class="nlm-action-btn nlm-secondary-btn" data-action="podcast-copy-prompt">
+            ✨ 맞춤 프롬프트 복사
+          </button>
+          <a href="https://notebooklm.google.com/" target="_blank" rel="noopener noreferrer" class="nlm-action-btn nlm-open-btn">
+            🎧 NotebookLM 열기 ↗
+          </a>
         </div>
       </section>
 
@@ -187,98 +163,38 @@
               : '<p class="page-subtitle">오답 데이터가 쌓이면 자주 틀리는 실수 패턴(함정 보기, 복수 선택, 명칭 암기)을 자동으로 진단해 드립니다.</p>'
           }
           <div style="margin-top:14px;padding:11px 13px;border-radius:var(--radius-sm);background:var(--brand-soft);font-size:12.5px;color:var(--text-secondary);">
-            💡 <strong>자동 업데이트 안내:</strong> 유데미 풀이를 붙여넣거나 오답 노트에서 <code>+1</code>·신규 등록을 할 때마다 위 취약점 분석과 아래 팟캐스트 대본·음성이 즉시 새로 생성됩니다!
+            💡 <strong>자동 업데이트 안내:</strong> 유데미 풀이를 붙여넣거나 오답 노트에서 <code>+1</code>·신규 등록을 할 때마다 위 취약점 분석과 아래 NotebookLM 심층 브리핑 소스가 즉시 새로 생성됩니다!
+          </div>
+          <div style="margin-top:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;">
+              <strong style="font-size:12.5px;color:var(--text-primary);">✨ 맞춤 설정 프롬프트 미리보기</strong>
+              <button type="button" class="btn btn-xs btn-secondary" data-action="podcast-copy-prompt">📋 복사</button>
+            </div>
+            <pre class="nlm-prompt-preview">${escapeHtml(notebookPrompt)}</pre>
           </div>
         </div>
       </section>
 
-      <!-- Synced 2-Host Interactive Transcript -->
+      <!-- Generated NotebookLM Markdown Source Preview -->
       <section class="card">
         <div class="card-header">
           <div>
-            <h2 class="card-title">📜 2인 대화형 팟캐스트 라이브 대본</h2>
-            <p class="page-subtitle">원하는 말풍선을 클릭하면 그 지점부터 바로 음성 재생이 시작됩니다.</p>
+            <h2 class="card-title">📄 NotebookLM 심층 브리핑 소스 미리보기</h2>
+            <p class="page-subtitle">D-Day · 성적 격차 · 취약 영역 랭킹 · 실수 패턴 · 선택된 오답 문항(질문·정답·함정 오답·핵심 포인트)이 Markdown으로 구조화되어 있습니다.</p>
           </div>
-          <span class="badge badge-neutral">총 ${lines.length}개 대사</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="badge badge-neutral">${lineCount}줄 · ${charCount.toLocaleString('ko-KR')}자</span>
+            <button type="button" class="btn btn-sm btn-secondary" data-action="podcast-copy-source">📋 복사</button>
+            <button type="button" class="btn btn-sm btn-accent" data-action="podcast-download-md">💾 .md 저장</button>
+          </div>
         </div>
 
-        <div class="transcript-list" id="podcast-transcript-list">
-          ${renderTranscriptLines(lines, ps.currentLineIdx, isPlayingActive)}
-        </div>
+        <pre class="nlm-source-preview" id="nlm-source-preview">${escapeHtml(notebookSource)}</pre>
       </section>
     `;
   }
 
-  function renderTranscriptLines(lines, activeIdx, isPlayingActive) {
-    let lastChapter = '';
-    return lines
-      .map((l) => {
-        let chHeader = '';
-        if (l.chapter !== lastChapter) {
-          lastChapter = l.chapter;
-          chHeader = `<div class="transcript-chapter-divider"><span>${escapeHtml(l.chapter)}</span></div>`;
-        }
-        const isCurrent = l.index === activeIdx;
-        const isHostA = l.speaker === 'hostA';
-        return `
-          ${chHeader}
-          <div class="transcript-bubble ${isHostA ? 'host-a' : 'host-b'} ${isCurrent ? 'speaking' : ''}"
-            data-action="podcast-jump-line" data-line-idx="${l.index}" data-transcript-idx="${l.index}" role="button" tabindex="0">
-            <div class="transcript-speaker-row">
-              <span class="transcript-avatar">${isHostA ? '🎙️' : '🧠'}</span>
-              <strong>${escapeHtml(l.speakerName)}</strong>
-              ${isCurrent && isPlayingActive ? '<span class="badge badge-primary">🔊 재생 중</span>' : ''}
-            </div>
-            <div class="transcript-text">${formatRichText(l.text)}</div>
-          </div>
-        `;
-      })
-      .join('');
-  }
-
-  function syncActiveTranscriptHighlight() {
-    const ps = global.CertPodcast.getState();
-    const list = document.getElementById('podcast-transcript-list');
-    if (!list || !ps.episode) return;
-
-    const lines = ps.episode.lines;
-    const isPlayingActive = ps.playing && !ps.paused;
-
-    list.querySelectorAll('[data-transcript-idx]').forEach((el) => {
-      const idx = Number(el.dataset.transcriptIdx);
-      const isCur = idx === ps.currentLineIdx;
-      el.classList.toggle('speaking', isCur);
-      if (isCur && isPlayingActive) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }
-    });
-
-    const pct =
-      lines.length > 0 && ps.currentLineIdx >= 0
-        ? Math.round(((ps.currentLineIdx + 1) / lines.length) * 100)
-        : 0;
-    const fill = document.getElementById('podcast-progress-fill');
-    if (fill) fill.style.width = `${pct}%`;
-
-    const counter = document.getElementById('podcast-line-counter');
-    if (counter) {
-      counter.textContent =
-        ps.currentLineIdx >= 0 ? `${ps.currentLineIdx + 1} / ${lines.length} 대사 재생 중` : `총 ${lines.length}개 대사 준비 완료`;
-    }
-
-    const playBtn = document.getElementById('podcast-play-btn');
-    if (playBtn) {
-      playBtn.innerHTML = isPlayingActive
-        ? `${icon('pause')} 일시정지`
-        : `${icon('play')} ${ps.paused ? '이어 듣기' : '팟캐스트 재생'}`;
-    }
-
-    const eq = document.querySelector('.podcast-eq');
-    if (eq) eq.classList.toggle('active', isPlayingActive);
-  }
-
   global.ViewPodcast = {
-    render,
-    syncActiveTranscriptHighlight
+    render
   };
 })(window);

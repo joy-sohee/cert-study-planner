@@ -8,6 +8,31 @@
   const listeners = new Set();
   let state = null;
 
+  function migrateCadPlanIfNeeded(data) {
+    if (!data || !Array.isArray(data.exams)) return false;
+    const cad = data.exams.find((e) => e.id === 'exam-servicenow-cad');
+    if (!cad) return false;
+    const freshCad = global.CertSeed.createCadSeedExam();
+    let changed = false;
+    if (!Array.isArray(cad.udemyCourses) || cad.udemyCourses.length === 0) {
+      cad.udemyCourses = freshCad.udemyCourses;
+      changed = true;
+    }
+    if ((cad.cadPlanVersion || 1) < 5) {
+      cad.cadPlanVersion = 5;
+      cad.startDate = freshCad.startDate;
+      cad.description = freshCad.description;
+      cad.udemyCourses = freshCad.udemyCourses;
+      if (!cad.practiceTests || cad.practiceTests.length < 11) {
+        cad.practiceTests = freshCad.practiceTests;
+      }
+      cad.weekTitles = freshCad.weekTitles;
+      cad.schedule = freshCad.schedule;
+      changed = true;
+    }
+    return changed;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -17,25 +42,9 @@
           if (!parsed.exams.some((e) => e.id === parsed.activeExamId)) {
             parsed.activeExamId = parsed.exams[0].id;
           }
-          // Migrate ServiceNow CAD to the real 11-set (604q) x 3-round Udemy plan while preserving ALL wrongNotes!
-          const cad = parsed.exams.find((e) => e.id === 'exam-servicenow-cad');
-          if (cad) {
-            const freshCad = global.CertSeed.createCadSeedExam();
-            if (!Array.isArray(cad.udemyCourses) || cad.udemyCourses.length === 0) {
-              cad.udemyCourses = freshCad.udemyCourses;
-            }
-            if ((cad.cadPlanVersion || 1) < 4) {
-              cad.cadPlanVersion = 4;
-              cad.startDate = freshCad.startDate;
-              cad.description = freshCad.description;
-              cad.udemyCourses = freshCad.udemyCourses;
-              if (!cad.practiceTests || cad.practiceTests.length < 11) {
-                cad.practiceTests = freshCad.practiceTests;
-              }
-              cad.weekTitles = freshCad.weekTitles;
-              cad.schedule = freshCad.schedule;
-              saveState(parsed);
-            }
+          // Migrate ServiceNow CAD to the real 11-set (604q) x 3-round Udemy plan while preserving ALL wrongNotes & practiceTests!
+          if (migrateCadPlanIfNeeded(parsed)) {
+            saveState(parsed);
           }
           return parsed;
         }
@@ -86,6 +95,7 @@
       updatedAt: remoteState.updatedAt || new Date().toISOString(),
       exams: remoteState.exams
     };
+    migrateCadPlanIfNeeded(state);
     notify(true);
     if (global.CertTimer) {
       global.CertTimer.syncFromExam(getActiveExam(), false);
@@ -519,6 +529,7 @@
         s.exams.push(importedExam);
       }
       s.activeExamId = importedExam.id;
+      migrateCadPlanIfNeeded(s);
       notify();
       return { ok: true, message: `'${importedExam.title}' 자격증 데이터를 가져왔습니다.` };
     }
@@ -530,6 +541,7 @@
         activeExamId: parsed.activeExamId || parsed.exams[0].id,
         exams: parsed.exams
       };
+      migrateCadPlanIfNeeded(state);
       notify();
       return { ok: true, message: `전체 백업(${parsed.exams.length}개 자격증)을 복원했습니다.` };
     }

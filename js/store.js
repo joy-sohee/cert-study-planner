@@ -24,8 +24,8 @@
             if (!Array.isArray(cad.udemyCourses) || cad.udemyCourses.length === 0) {
               cad.udemyCourses = freshCad.udemyCourses;
             }
-            if ((cad.cadPlanVersion || 1) < 3) {
-              cad.cadPlanVersion = 3;
+            if ((cad.cadPlanVersion || 1) < 4) {
+              cad.cadPlanVersion = 4;
               cad.startDate = freshCad.startDate;
               cad.description = freshCad.description;
               cad.udemyCourses = freshCad.udemyCourses;
@@ -34,9 +34,6 @@
               }
               cad.weekTitles = freshCad.weekTitles;
               cad.schedule = freshCad.schedule;
-              if (Array.isArray(cad.wrongNotes)) {
-                cad.wrongNotes = cad.wrongNotes.filter((n) => n.source !== '기본 필수 암기');
-              }
               saveState(parsed);
             }
           }
@@ -339,11 +336,7 @@
           targetTest = exam.practiceTests.find((t) => t.id === payload.testId);
         }
         if (targetTest) {
-          // If the pasted set is a subset or matches test length, update totalQuestions if test has no scores yet
-          const hasAnyScore = (targetTest.rounds || []).some((v) => v !== null && v !== undefined);
-          if (!hasAnyScore && payload.totalQuestions > 0) {
-            targetTest.totalQuestions = payload.totalQuestions;
-          }
+          // Never overwrite an existing test's configured totalQuestions (e.g. 29, 60, 80, 124) when pasting partial snippets
           while (targetTest.rounds.length <= roundIdx) targetTest.rounds.push(null);
           targetTest.rounds[roundIdx] = Math.min(targetTest.totalQuestions, payload.correctCount);
           if (payload.weakSummary) {

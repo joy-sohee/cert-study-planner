@@ -33,13 +33,13 @@
 
   function createCadSchedule() {
     const weekTitles = {
-      1: '1주차 (12/3~12/9) · 가벼운 스타트 & 1회독 파트 1 (440문항)',
-      2: '2주차 (12/10~12/16) · 1회독 완주(604문항) & 2회독 본격 진입',
-      3: '3주차 (12/17~12/21) · 2회독 완성(90%+) & 2중 오답 3회독 · D-Day'
+      1: '1주차 (12/3~12/6) · 가벼운 스타트 & 1회독 기초 (완료)',
+      2: '2주차 (12/7~12/13) · 남은 1회독 완주(604문항) & 2회독 시작',
+      3: '3주차 (12/14~12/21) · 2회독 완주(90%+) & 2중 오답 3회독 · D-Day'
     };
 
     const schedule = [
-      // Week 1 (12/3 ~ 12/9)
+      // Week 1 (12/3 ~ 12/6, 완료 반영)
       {
         id: 'day-2026-12-03',
         date: '2026-12-03',
@@ -50,8 +50,8 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1203-1', text: '[강의A] Exam 1 (29문항) 1회독 — 딱 20분 컷으로 가볍게 시작!', done: false },
-          { id: 't-1203-2', text: '유데미 분석기 붙여넣기 → 자동 영역 분류 & 오답 복습', done: false }
+          { id: 't-1203-1', text: '[강의A] Exam 1 (29문항) 1회독 완료', done: true },
+          { id: 't-1203-2', text: '유데미 분석기 붙여넣기 & 오답 복습', done: true }
         ]
       },
       {
@@ -64,8 +64,8 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1204-1', text: '[강의A] Exam 2 (29) + Exam 3 (29) 1회독 (58문항)', done: false },
-          { id: 't-1204-2', text: '유데미 분석기 반영 & 취약점 팟캐스트 청취', done: false }
+          { id: 't-1204-1', text: '[강의A] Exam 2 (29) + Exam 3 (29) 1회독 완료', done: true },
+          { id: 't-1204-2', text: '유데미 분석기 반영', done: true }
         ]
       },
       {
@@ -83,60 +83,58 @@
         id: 'day-2026-12-06',
         date: '2026-12-06',
         week: 1,
-        hoursLabel: '3~4h',
+        hoursLabel: '1h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1206-1', text: '[강의A] Exam 4 (29) + Exam 5 (80) 1회독 (109문항)', done: false },
-          { id: 't-1206-2', text: '[강의B] Real Exam 1 (60문항) 1회독 — 90분 실전 감각', done: false }
+          { id: 't-1206-1', text: '[강의A] Exam 4 (29문항) 1회독 완료 (목표 현실 조정)', done: true }
         ]
       },
+
+      // Week 2 (12/7 ~ 12/13, 남은 1회독 완주 + 2회독 시작)
       {
         id: 'day-2026-12-07',
         date: '2026-12-07',
-        week: 1,
+        week: 2,
         hoursLabel: '2h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1207-1', text: '[강의B] Real Exam 2 (60문항) 1회독 + 유데미 자동 분석', done: false },
-          { id: 't-1207-2', text: '오답 복습 & 플래시카드 가볍게 스캔', done: false }
+          { id: 't-1207-1', text: '[강의A] Exam 5 (80문항) 1회독 + 유데미 분석기 반영', done: false },
+          { id: 't-1207-2', text: '자동 분류된 오답 복습', done: false }
         ]
       },
       {
         id: 'day-2026-12-08',
         date: '2026-12-08',
-        week: 1,
+        week: 2,
         hoursLabel: '2h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1208-1', text: '[강의B] Real Exam 3 (60문항) 1회독 + 유데미 자동 분석', done: false },
-          { id: 't-1208-2', text: '취약 영역 팟캐스트 청취', done: false }
+          { id: 't-1208-1', text: '[강의B] Real Exam 1 (60문항) 1회독 — 90분 타이머', done: false },
+          { id: 't-1208-2', text: '유데미 분석기 반영 & 객관식 플래시카드 스캔', done: false }
         ]
       },
       {
         id: 'day-2026-12-09',
         date: '2026-12-09',
-        week: 1,
+        week: 2,
         hoursLabel: '2h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1209-1', text: '[강의A] Exam 6 (124문항) 전반부 60문항 1회독 (나눠서 부담 ZERO)', done: false },
-          { id: 't-1209-2', text: '오답 정리', done: false }
+          { id: 't-1209-1', text: '[강의B] Real Exam 2 (60문항) 1회독 + 오답 복습', done: false }
         ]
       },
-
-      // Week 2 (12/10 ~ 12/16)
       {
         id: 'day-2026-12-10',
         date: '2026-12-10',
@@ -147,8 +145,8 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1210-1', text: '[강의A] Exam 6 후반부 64문항 1회독 마무리 + 분석기 반영', done: false },
-          { id: 't-1210-2', text: '[강의B] Additional 2: NOV 2026 Zurich (44문항) 1회독', done: false }
+          { id: 't-1210-1', text: '[강의B] Real Exam 3 (60문항) 1회독 + 오답 복습', done: false },
+          { id: 't-1210-2', text: '취약점 NotebookLM 소스 생성 & 팟캐스트 청취', done: false }
         ]
       },
       {
@@ -172,8 +170,8 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1212-1', text: '[강의B] Additional 1: JAN 2026 Zurich (60문항) 1회독 (★전체 604문항 1회독 완주!)', done: false },
-          { id: 't-1212-2', text: '[강의A] Exam 1~4 (116문항) 2회독 속도전 + 2중 오답 확인', done: false }
+          { id: 't-1212-1', text: '[강의A] Exam 6 (124문항) 1회독 + 유데미 분석기 반영', done: false },
+          { id: 't-1212-2', text: '[강의B] Additional 2: NOV 2026 Zurich (44문항) 1회독', done: false }
         ]
       },
       {
@@ -186,51 +184,51 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1213-1', text: '[강의A] Exam 5 (80) + [강의B] Real Exam 1 (60) 2회독 (140문항)', done: false },
-          { id: 't-1213-2', text: '누적 2중 오답 플래시카드 전체 회독 & 팟캐스트 청취', done: false }
+          { id: 't-1213-1', text: '[강의B] Additional 1: JAN 2026 Zurich (60문항) 1회독 (★전체 604문항 1회독 완주!)', done: false },
+          { id: 't-1213-2', text: '[강의A] Exam 1~4 (116문항) 2회독 속도전 + 2중 오답 확인', done: false }
         ]
       },
+
+      // Week 3 (12/14 ~ 12/21, 2회독 완주 + 2중 오답 3회독 · D-Day)
       {
         id: 'day-2026-12-14',
         date: '2026-12-14',
-        week: 2,
+        week: 3,
         hoursLabel: '2h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1214-1', text: '[강의B] Real Exam 2 (60문항) 2회독 + 2중 오답 복습', done: false }
+          { id: 't-1214-1', text: '[강의A] Exam 5 (80문항) 2회독 + 2중 오답 복습', done: false }
         ]
       },
       {
         id: 'day-2026-12-15',
         date: '2026-12-15',
-        week: 2,
+        week: 3,
         hoursLabel: '2h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1215-1', text: '[강의B] Real Exam 3 (60문항) 2회독 + 2중 오답 복습', done: false }
+          { id: 't-1215-1', text: '[강의B] Real Exam 1 (60) + Real Exam 2 (60) 2회독 (속도전)', done: false }
         ]
       },
       {
         id: 'day-2026-12-16',
         date: '2026-12-16',
-        week: 2,
+        week: 3,
         hoursLabel: '2h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1216-1', text: '[강의A] Exam 6 (124문항) 2회독 (속도전) + 오답 노트 정리', done: false }
+          { id: 't-1216-1', text: '[강의B] Real Exam 3 (60) + Additional 2 Zurich (44) 2회독', done: false }
         ]
       },
-
-      // Week 3 (12/17 ~ 12/21)
       {
         id: 'day-2026-12-17',
         date: '2026-12-17',
@@ -241,8 +239,7 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1217-1', text: '[강의B] Additional 1: JAN 2026 Zurich (60문항) 2회독', done: false },
-          { id: 't-1217-2', text: '단순 암기 총정리 (Role · API · 프로퍼티 · Zurich 핵심)', done: false }
+          { id: 't-1217-1', text: '[강의A] Exam 6 (124문항) 2회독 (속도전) + 오답 정리', done: false }
         ]
       },
       {
@@ -255,7 +252,7 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1218-1', text: '[강의B] Additional 2: NOV 2026 Zurich (44문항) 2회독 (★전체 604문항 2회독 완주!)', done: false },
+          { id: 't-1218-1', text: '[강의B] Additional 1: JAN 2026 Zurich (60문항) 2회독 (★전체 604문항 2회독 완주!)', done: false },
           { id: 't-1218-2', text: '전 세트 정답률 90% 이상 도달 확인', done: false }
         ]
       },
@@ -270,7 +267,7 @@
         memo: '',
         tasks: [
           { id: 't-1219-1', text: '오전 10:00 맞춰 최종 리허설 ([강의B] 최저점 60문항 90분 엄수)', done: false },
-          { id: 't-1219-2', text: '최우선 2중·3중 오답 전체 3회독 완전 소거 & 팟캐스트 정주행', done: false }
+          { id: 't-1219-2', text: '최우선 2중·3중 오답 전체 3회독 소거 & NotebookLM 팟캐스트', done: false }
         ]
       },
       {
@@ -283,7 +280,7 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1220-1', text: '새 문제 풀이 금지 — 2중 오답 노트·플래시카드 2회 스캔 + 팟캐스트', done: false },
+          { id: 't-1220-1', text: '새 문제 금지 — 2중 오답 노트·객관식 플래시카드 2회 스캔 + 팟캐스트', done: false },
           { id: 't-1220-2', text: '시험 환경·신분증 점검', done: false }
         ]
       },
@@ -297,7 +294,7 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1221-1', text: '08:30~09:20 플래시카드 & 1분 초압축 팟캐스트 워밍업', done: false },
+          { id: 't-1221-1', text: '08:30~09:20 객관식 플래시카드 워밍업', done: false },
           { id: 't-1221-2', text: '10:00~11:30 ServiceNow CAD 시험 응시', done: false }
         ]
       }
@@ -322,11 +319,11 @@
 
     return {
       id: 'exam-servicenow-cad',
-      cadPlanVersion: 3,
+      cadPlanVersion: 4,
       title: 'ServiceNow CAD',
       fullName: 'ServiceNow Certified Application Developer',
       badge: 'CAD',
-      description: '12/3 리셋 플랜 · 유데미 11세트(604문항) 2회독 + 2중 오답 집중 3회독',
+      description: '12/7 재조정 플랜 · 유데미 11세트(604문항) 2회독 + 2중 오답 집중 3회독',
       targetDateTime: '2026-12-21T10:00:00+09:00',
       startDate: '2026-12-03',
       endDate: '2026-12-21',

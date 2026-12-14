@@ -64,8 +64,9 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1204-1', text: '[강의A] Exam 2 (29) + Exam 3 (29) 1회독 완료', done: true },
-          { id: 't-1204-2', text: '유데미 분석기 반영', done: true }
+          { id: 't-1204-1', text: '[강의A] Exam 2 (29문항) 1회독 완료', done: true },
+          { id: 't-1204-2', text: '[강의A] Exam 3 (29문항) 1회독 완료', done: true },
+          { id: 't-1204-3', text: '유데미 분석기 반영', done: true }
         ]
       },
       {
@@ -179,8 +180,9 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1213-1', text: '[강의B] Real Exam 2 (60) + Real Exam 3 (60) 1회독 & 분석기 반영', done: false },
-          { id: 't-1213-2', text: '[강의B] Additional 1: JAN 2026 Zurich (60문항) 1회독 (★전체 604문항 1회독 완주!)', done: false }
+          { id: 't-1213-1', text: '[강의B] Real Exam 2 (60문항) 1회독 & 분석기 반영', done: false },
+          { id: 't-1213-2', text: '[강의B] Real Exam 3 (60문항) 1회독 & 분석기 반영', done: false },
+          { id: 't-1213-3', text: '[강의B] Additional 1: JAN 2026 Zurich (60문항) 1회독 (★전체 604문항 1회독 완주!)', done: false }
         ]
       },
 
@@ -195,7 +197,10 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1214-1', text: '[강의A] Exam 1~4 (116문항) 2회독 속도전 + 2중 오답 확인', done: false }
+          { id: 't-1214-1', text: '[강의A] Exam 1 (29문항) 2회독 속도전', done: false },
+          { id: 't-1214-2', text: '[강의A] Exam 2 (29문항) 2회독 속도전', done: false },
+          { id: 't-1214-3', text: '[강의A] Exam 3 (29문항) 2회독 속도전', done: false },
+          { id: 't-1214-4', text: '[강의A] Exam 4 (29문항) 2회독 속도전 + 2중 오답 확인', done: false }
         ]
       },
       {
@@ -208,7 +213,8 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1215-1', text: '[강의A] Exam 5 (80) + [강의B] Additional 2: NOV 2026 Zurich (44) 2회독', done: false }
+          { id: 't-1215-1', text: '[강의A] Exam 5 (80문항) 2회독', done: false },
+          { id: 't-1215-2', text: '[강의B] Additional 2: NOV 2026 Zurich (44문항) 2회독', done: false }
         ]
       },
       {
@@ -221,7 +227,8 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1216-1', text: '[강의B] Real Exam 1 (60) + Real Exam 2 (60) 2회독 (속도전) + 2중 오답 복습', done: false }
+          { id: 't-1216-1', text: '[강의B] Real Exam 1 (60문항) 2회독 (속도전)', done: false },
+          { id: 't-1216-2', text: '[강의B] Real Exam 2 (60문항) 2회독 (속도전) + 2중 오답 복습', done: false }
         ]
       },
       {
@@ -234,7 +241,8 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1217-1', text: '[강의B] Real Exam 3 (60) + Additional 1: JAN 2026 Zurich (60) 2회독', done: false }
+          { id: 't-1217-1', text: '[강의B] Real Exam 3 (60문항) 2회독', done: false },
+          { id: 't-1217-2', text: '[강의B] Additional 1: JAN 2026 Zurich (60문항) 2회독', done: false }
         ]
       },
       {
@@ -314,7 +322,7 @@
 
     return {
       id: 'exam-servicenow-cad',
-      cadPlanVersion: 5,
+      cadPlanVersion: 6,
       title: 'ServiceNow CAD',
       fullName: 'ServiceNow Certified Application Developer',
       badge: 'CAD',

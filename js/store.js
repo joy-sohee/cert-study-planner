@@ -8,6 +8,169 @@
   const listeners = new Set();
   let state = null;
 
+  const SET_TOKEN_RE = /^(\[[^\]]+\]\s*)?((?:Real\s+Exam\s+\d+|Exam\s+\d+(?:\s*~\s*\d+)?|Additional\s+\d+(?:\s*:\s*[^()+\n]+?)?))\s*\(\s*(\d+)\s*(?:문항)?\s*\)(?:\s*:\s*((?:JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+\d{4}\s+[A-Za-z]+))?/i;
+
+  function parseBundledSetTexts(rawText) {
+    const text = (rawText || '').trim();
+    if (!text || (!text.includes('+') && !text.includes('~'))) return null;
+
+    let pos = 0;
+    let currentPrefix = '';
+    const tokens = [];
+
+    const first = text.match(SET_TOKEN_RE);
+    if (!first) return null;
+    if (first[1]) currentPrefix = first[1].trim();
+    tokens.push({
+      prefix: currentPrefix,
+      name: first[2].trim(),
+      count: Number(first[3]),
+      afterLabel: (first[4] || '').trim()
+    });
+    pos += first[0].length;
+
+    while (pos < text.length) {
+      const rest = text.slice(pos);
+      const sep = rest.match(/^\s*\+\s*/);
+      if (!sep) break;
+      const afterSep = rest.slice(sep[0].length);
+      const next = afterSep.match(SET_TOKEN_RE);
+      if (!next) break;
+      if (next[1]) currentPrefix = next[1].trim();
+      tokens.push({
+        prefix: currentPrefix,
+        name: next[2].trim(),
+        count: Number(next[3]),
+        afterLabel: (next[4] || '').trim()
+      });
+      pos += sep[0].length + next[0].length;
+    }
+
+    // Propagate trailing shared ": DEC 2026 Australia" label to adjacent Additional sets without a label
+    for (let i = tokens.length - 1; i >= 0; i--) {
+      if (tokens[i].afterLabel) {
+        const shared = tokens[i].afterLabel;
+        if (!tokens[i].name.includes(':')) {
+          tokens[i].name = `${tokens[i].name}: ${shared}`;
+        }
+        for (let j = i - 1; j >= 0; j--) {
+          if (/^Additional\s+\d+$/i.test(tokens[j].name)) {
+            tokens[j].name = `${tokens[j].name}: ${shared}`;
+          } else {
+            break;
+          }
+        }
+      }
+    }
+
+    const expanded = [];
+    tokens.forEach((tok) => {
+      const rangeMatch = tok.name.match(/^Exam\s+(\d+)\s*~\s*(\d+)$/i);
+      if (rangeMatch) {
+        const startNum = Number(rangeMatch[1]);
+        const endNum = Number(rangeMatch[2]);
+        const nSets = endNum - startNum + 1;
+        if (nSets > 1 && nSets <= 20) {
+          const perQ = tok.count > 0 ? Math.round(tok.count / nSets) : 29;
+          for (let n = startNum; n <= endNum; n++) {
+            expanded.push({ prefix: tok.prefix, name: `Exam ${n}`, count: perQ });
+          }
+          return;
+        }
+      }
+      expanded.push({ prefix: tok.prefix, name: tok.name, count: tok.count });
+    });
+
+    if (expanded.length <= 1) return null;
+
+    const fullSuffix = text.slice(pos).trim();
+    let baseSuffix = fullSuffix
+      .replace(/\s*\(★[^)]+\)\s*$/, '')
+      .replace(/\s*\+\s*.*$/, '')
+      .trim();
+    if (!baseSuffix) baseSuffix = fullSuffix;
+
+    return {
+      items: expanded.map((item, idx) => {
+        const useSuffix = idx === expanded.length - 1 ? fullSuffix : baseSuffix;
+        const head = item.prefix ? `${item.prefix} ${item.name}` : item.name;
+        const countPart = item.count > 0 ? ` (${item.count}문항)` : '';
+        return {
+          prefix: item.prefix,
+          name: item.name,
+          text: `${head}${countPart}${useSuffix ? ' ' + useSuffix : ''}`
+        };
+      }),
+      fullSuffix
+    };
+  }
+
+  function splitBundledScheduleTasks(schedule) {
+    if (!Array.isArray(schedule)) return false;
+    let changed = false;
+
+    schedule.forEach((day) => {
+      if (!day || !Array.isArray(day.tasks) || day.tasks.length === 0) return;
+      const usedIds = new Set(day.tasks.map((t) => t.id));
+      const createdIds = new Set();
+      const redundantStubTexts = new Set();
+      const nextTasks = [];
+      let dayChanged = false;
+
+      day.tasks.forEach((task) => {
+        const parsed = parseBundledSetTexts(task && task.text);
+        if (!parsed) {
+          nextTasks.push(task);
+          return;
+        }
+        dayChanged = true;
+        const doneState = Boolean(task.done);
+        parsed.items.forEach((item, idx) => {
+          let newId = task.id || global.CertUtils.generateId('t');
+          if (idx > 0) {
+            let suffixIdx = idx + 1;
+            newId = `${task.id || 't'}-s${suffixIdx}`;
+            while (usedIds.has(newId)) {
+              suffixIdx++;
+              newId = `${task.id || 't'}-s${suffixIdx}`;
+            }
+          }
+          usedIds.add(newId);
+          createdIds.add(newId);
+          nextTasks.push({
+            id: newId,
+            text: item.text,
+            done: doneState
+          });
+
+          const head = item.prefix ? `${item.prefix} ${item.name}` : item.name;
+          redundantStubTexts.add(head.toLowerCase());
+        });
+        if (parsed.fullSuffix.includes('분석기 반영')) {
+          redundantStubTexts.add('분석기 반영');
+        }
+      });
+
+      if (dayChanged) {
+        day.tasks = nextTasks.filter((t) => {
+          if (t.done || createdIds.has(t.id)) return true;
+          const lower = (t.text || '').trim().toLowerCase();
+          if (lower === '분석기 반영' && redundantStubTexts.has('분석기 반영')) return false;
+          for (const stubHead of redundantStubTexts) {
+            if (stubHead === '분석기 반영') continue;
+            if (lower.startsWith(stubHead + ' (') && !lower.includes('문항)')) {
+              return false;
+            }
+          }
+          return true;
+        });
+        changed = true;
+      }
+    });
+
+    return changed;
+  }
+
   function migrateCadPlanIfNeeded(data) {
     if (!data || !Array.isArray(data.exams)) return false;
     const cad = data.exams.find((e) => e.id === 'exam-servicenow-cad');
@@ -28,6 +191,15 @@
       }
       cad.weekTitles = freshCad.weekTitles;
       cad.schedule = freshCad.schedule;
+      changed = true;
+    }
+    if ((cad.cadPlanVersion || 1) < 6) {
+      // Preserve ALL user schedule edits, done states, practiceTests, and wrongNotes!
+      // Only split '+' / '~' bundled problem-solving tasks into individual checkboxes.
+      if (splitBundledScheduleTasks(cad.schedule)) {
+        changed = true;
+      }
+      cad.cadPlanVersion = 6;
       changed = true;
     }
     return changed;

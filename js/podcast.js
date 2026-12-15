@@ -125,16 +125,16 @@
       });
     }
 
-    // Priority focus notes sorted by: double wrong first -> highest wrongCount -> unmastered -> weakest domain
+    // Priority focus notes sorted by: unmastered first -> highest wrongCount -> double wrong -> weakest domain
     const domRiskMap = new Map(domainAnalysis.map((d) => [d.id, d.riskScore]));
     const prioritizedNotes = notes.slice().sort((a, b) => {
+      const aUnm = a.mastery !== 'mastered' ? 1 : 0;
+      const bUnm = b.mastery !== 'mastered' ? 1 : 0;
+      if (bUnm !== aUnm) return bUnm - aUnm; // 아직 외우지 못한(미암기) 문제 우선
+      if ((b.wrongCount || 1) !== (a.wrongCount || 1)) return (b.wrongCount || 1) - (a.wrongCount || 1); // 틀렸음 횟수가 많은 순
       const aDouble = (a.wrongCount || 1) >= 2 ? 1 : 0;
       const bDouble = (b.wrongCount || 1) >= 2 ? 1 : 0;
       if (bDouble !== aDouble) return bDouble - aDouble;
-      if ((b.wrongCount || 1) !== (a.wrongCount || 1)) return (b.wrongCount || 1) - (a.wrongCount || 1);
-      const aUnm = a.mastery !== 'mastered' ? 1 : 0;
-      const bUnm = b.mastery !== 'mastered' ? 1 : 0;
-      if (bUnm !== aUnm) return bUnm - aUnm;
       return (domRiskMap.get(b.domainId) || 0) - (domRiskMap.get(a.domainId) || 0);
     });
 
@@ -161,17 +161,22 @@
   function selectNotesForMode(prioritizedNotes, mode) {
     let selectedNotes = [];
     if (mode === 'brief') {
+      // 미암기 위주, 오답 많은 순 5문항
       selectedNotes = prioritizedNotes.filter((n) => n.mastery !== 'mastered').slice(0, 5);
       if (selectedNotes.length === 0) selectedNotes = prioritizedNotes.slice(0, 4);
     } else if (mode === 'allReview') {
+      // 미암기 오답 전체 (외웠음 표시된 문제 제외)
       selectedNotes = prioritizedNotes.filter((n) => n.mastery !== 'mastered');
       if (selectedNotes.length === 0) selectedNotes = prioritizedNotes.slice(0, 10);
     } else {
-      // 'focus' mode: ALL double wrongs + top unmastered from weakest domains (up to 10 cards)
-      const doubles = prioritizedNotes.filter((n) => (n.wrongCount || 1) >= 2);
-      const others = prioritizedNotes.filter((n) => (n.wrongCount || 1) < 2 && n.mastery !== 'mastered');
-      const targetLen = Math.max(6, doubles.length + 3);
-      selectedNotes = doubles.concat(others).slice(0, Math.min(10, targetLen));
+      // 'focus' mode: 외웠음 미표시(unmastered) 문제를 최우선으로 하고, 그중 틀렸음 횟수가 많은 순서대로 최대 10문항 선별 (이미 외운 문제 배제)
+      const unmasteredNotes = prioritizedNotes.filter((n) => n.mastery !== 'mastered');
+      selectedNotes = unmasteredNotes.slice(0, 10);
+      // 만약 미암기 문항이 6개 미만이면 남은 공간을 기존 오답 중에서 채움
+      if (selectedNotes.length < 6 && prioritizedNotes.length > selectedNotes.length) {
+        const remaining = prioritizedNotes.filter((n) => !selectedNotes.includes(n));
+        selectedNotes = selectedNotes.concat(remaining.slice(0, 6 - selectedNotes.length));
+      }
       if (selectedNotes.length === 0) selectedNotes = prioritizedNotes.slice(0, 6);
     }
     return selectedNotes;
@@ -195,7 +200,7 @@
       '',
       '[에피소드 구성 지침]',
       `1. 오프닝(30초): 현재 ${cd.dDayLabel}, 덤프 평균 정답률과 목표 합격선(${targetRate}%)의 차이, 그리고 취약 영역 위험도 랭킹 1~2순위를 먼저 브리핑해 주세요.`,
-      `2. 2중 오답 집중 해부: 소스에서 '🔥 2중 오답' 또는 오답 횟수가 높은 문항부터 최우선으로 깊게 다뤄 주세요. 각 문항마다 [질문 핵심 → 내가 고른 함정 오답이 왜 틀렸는지 → 정답이 맞는 이유 → 한 줄 암기 공식] 순서로 설명해 주세요.`,
+      `2. 미암기 및 오답 집중 해부: 소스에서 이미 '외웠음'으로 표시된 문제는 제외하거나 최소화하고, 아직 외우지 못한(미암기) 상태이면서 '틀렸음' 횟수(오답 횟수)가 많은 문항들을 최우선으로 집중 깊게 다뤄 주세요. 각 문항마다 [질문 핵심 → 내가 고른 함정 오답이 왜 틀렸는지 → 정답이 맞는 이유 → 한 줄 암기 공식] 순서로 해설해 주세요.`,
       '3. 영문 기술 용어 발음: API, 메서드, Role, 테이블명, 프로퍼티 등 영어 원문 용어는 정확히 영어로 발음하되 개념은 자연스러운 한국어로 풀어 주세요.',
       '4. 마무리 스피드 리콜(1분): 마지막에 핵심 문항 3~5개를 빠르게 질문하고 1초 쉬었다가 정답과 함정 포인트를 복창하며 마무리해 주세요.'
     ].join('\n');

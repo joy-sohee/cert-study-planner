@@ -1,27 +1,27 @@
 // sw.js — CertPrep Studio Offline-Ready Service Worker
-const CACHE_NAME = 'certprep-studio-v16';
+const CACHE_NAME = 'certprep-studio-v17';
 
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './css/styles.css',
-  './js/seedData.js',
-  './js/utils.js',
-  './js/store.js',
-  './js/cloudSync.js',
-  './js/reminder.js',
-  './js/udemyParser.js',
-  './js/podcast.js',
-  './js/timer.js',
-  './js/views/dashboard.js',
-  './js/views/schedule.js',
-  './js/views/dumps.js',
-  './js/views/wrongNotes.js',
-  './js/views/flashcards.js',
-  './js/views/podcast.js',
-  './js/modals.js',
-  './js/app.js',
+  './css/styles.css?v=17',
+  './js/seedData.js?v=17',
+  './js/utils.js?v=17',
+  './js/store.js?v=17',
+  './js/cloudSync.js?v=17',
+  './js/reminder.js?v=17',
+  './js/udemyParser.js?v=17',
+  './js/podcast.js?v=17',
+  './js/timer.js?v=17',
+  './js/views/dashboard.js?v=17',
+  './js/views/schedule.js?v=17',
+  './js/views/dumps.js?v=17',
+  './js/views/wrongNotes.js?v=17',
+  './js/views/flashcards.js?v=17',
+  './js/views/podcast.js?v=17',
+  './js/modals.js?v=17',
+  './js/app.js?v=17',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/apple-touch-icon.png',
@@ -30,22 +30,28 @@ const APP_SHELL_ASSETS = [
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(APP_SHELL_ASSETS))
+    caches
+      .open(CACHE_NAME)
+      .then((cache) =>
+        cache.addAll(APP_SHELL_ASSETS.map((asset) => new Request(asset, { cache: 'no-cache' })))
+      )
+      .then(() => self.skipWaiting())
   );
-  self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) =>
-      Promise.all(
-        keys
-          .filter((key) => key !== CACHE_NAME)
-          .map((oldKey) => caches.delete(oldKey))
+    caches
+      .keys()
+      .then((keys) =>
+        Promise.all(
+          keys
+            .filter((key) => key !== CACHE_NAME)
+            .map((oldKey) => caches.delete(oldKey))
+        )
       )
-    )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -55,9 +61,9 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 
-  // Network-first with cache fallback so updates apply immediately while staying 100% offline-capable
+  // Network-first with HTTP cache bypass so GitHub Pages updates apply immediately while staying offline-capable
   event.respondWith(
-    fetch(req)
+    fetch(req, { cache: 'no-cache' })
       .then((networkRes) => {
         if (networkRes && networkRes.status === 200) {
           const clone = networkRes.clone();

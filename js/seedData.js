@@ -35,7 +35,8 @@
     const weekTitles = {
       1: '1주차 (12/3~12/6) · 가벼운 스타트 & 1회독 기초 (완료)',
       2: '2주차 (12/7~12/13) · 12/9 재조정 · 남은 1회독 완주 (604문항)',
-      3: '3주차 (12/14~12/21) · 전 세트 2회독(90%+) & 다회 오답 3회독 · D-Day'
+      3: '3주차 (12/14~12/20) · 컨디션 회복 · 전 세트 2회독 분산 & 기본기 다지기',
+      4: '4주차 (12/21~12/23) · 취약 오답 3회독 소거 & 최종 리허설 · 12/23 D-Day'
     };
 
     const schedule = [
@@ -186,7 +187,7 @@
         ]
       },
 
-      // Week 3 (12/14 ~ 12/21, 전 세트 2회독 완주 + 다회 오답 3회독 · D-Day)
+      // Week 3 (12/14 ~ 12/20, 컨디션 회복 고려 · 전 세트 2회독 분산)
       {
         id: 'day-2026-12-14',
         date: '2026-12-14',
@@ -235,19 +236,33 @@
         id: 'day-2026-12-17',
         date: '2026-12-17',
         week: 3,
-        hoursLabel: '2~2.5h',
+        hoursLabel: '1.5~2h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
           { id: 't-1217-1', text: '[강의B] Real Exam 3 (60문항) 2회독', done: false },
-          { id: 't-1217-2', text: '[강의B] Additional 1: JAN 2026 Zurich (60문항) 2회독', done: false }
+          { id: 't-1217-2', text: '컨디션 회복 · 오답 15분 가벼운 복습 & 휴식', done: false }
         ]
       },
       {
         id: 'day-2026-12-18',
         date: '2026-12-18',
+        week: 3,
+        hoursLabel: '1.5~2h',
+        isOffDay: false,
+        isExamDay: false,
+        offReason: '',
+        memo: '',
+        tasks: [
+          { id: 't-1218-1', text: '[강의B] Additional 1: JAN 2026 Zurich (60문항) 2회독', done: false },
+          { id: 't-1218-2', text: '2중 오답 노트 20개 플래시카드 가볍게 스캔', done: false }
+        ]
+      },
+      {
+        id: 'day-2026-12-19',
+        date: '2026-12-19',
         week: 3,
         hoursLabel: '2~2.5h',
         isOffDay: false,
@@ -255,50 +270,67 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1218-1', text: '[강의A] Exam 6 (124문항) 2회독 (★전체 604문항 2회독 완주!)', done: false },
-          { id: 't-1218-2', text: '전 세트 정답률 90% 이상 도달 확인 & 다회 오답 정리', done: false }
-        ]
-      },
-      {
-        id: 'day-2026-12-19',
-        date: '2026-12-19',
-        week: 3,
-        hoursLabel: '3~4h',
-        isOffDay: false,
-        isExamDay: false,
-        offReason: '',
-        memo: '',
-        tasks: [
-          { id: 't-1219-1', text: '오전 10:00 맞춰 최종 모의고사 리허설 ([강의B] 최저점 60문항 90분 엄수)', done: false },
-          { id: 't-1219-2', text: '최우선 2중·3중 다회 오답 전체 3회독 소거 & NotebookLM 팟캐스트', done: false }
+          { id: 't-1219-1', text: '[강의A] Exam 6 (124문항) 2회독 (★전체 604문항 2회독 완주!)', done: false },
+          { id: 't-1219-2', text: '취약 영역 2중 오답 복습', done: false }
         ]
       },
       {
         id: 'day-2026-12-20',
         date: '2026-12-20',
         week: 3,
+        hoursLabel: '1.5~2h',
+        isOffDay: false,
+        isExamDay: false,
+        offReason: '',
+        memo: '',
+        tasks: [
+          { id: 't-1220-1', text: '전 세트 정답률 90% 이상 도달 확인 & 다회 오답 정리', done: false },
+          { id: 't-1220-2', text: 'NotebookLM 팟캐스트 청취 & 일찍 취침(컨디션 회복)', done: false }
+        ]
+      },
+
+      // Week 4 (12/21 ~ 12/23, 최종 리허설 + 다회 오답 3회독 · 12/23 D-Day)
+      {
+        id: 'day-2026-12-21',
+        date: '2026-12-21',
+        week: 4,
         hoursLabel: '2h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1220-1', text: '새 문제 금지 — 2중 오답 노트·객관식 플래시카드 2회 스캔 + 팟캐스트', done: false },
-          { id: 't-1220-2', text: '시험 환경·신분증 점검', done: false }
+          { id: 't-1221-1', text: '오전 10:00 맞춰 최종 모의고사 리허설 ([강의B] 최저점 60문항 90분 엄수)', done: false },
+          { id: 't-1221-2', text: '리허설 오답 즉시 점검 & 핵심 암기 포인트 정리', done: false }
         ]
       },
       {
-        id: 'day-2026-12-21',
-        date: '2026-12-21',
-        week: 3,
+        id: 'day-2026-12-22',
+        date: '2026-12-22',
+        week: 4,
+        hoursLabel: '1.5~2h',
+        isOffDay: false,
+        isExamDay: false,
+        offReason: '',
+        memo: '',
+        tasks: [
+          { id: 't-1222-1', text: '새 문제 금지 — 최우선 2중·3중 다회 오답 전체 3회독 소거', done: false },
+          { id: 't-1222-2', text: '객관식 플래시카드 2회 스캔 & NotebookLM 팟캐스트', done: false },
+          { id: 't-1222-3', text: '시험 환경·신분증 점검 & 충분한 수면', done: false }
+        ]
+      },
+      {
+        id: 'day-2026-12-23',
+        date: '2026-12-23',
+        week: 4,
         hoursLabel: 'D-Day',
         isOffDay: false,
         isExamDay: true,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1221-1', text: '08:30~09:20 객관식 플래시카드 워밍업', done: false },
-          { id: 't-1221-2', text: '10:00~11:30 ServiceNow CAD 시험 응시', done: false }
+          { id: 't-1223-1', text: '08:30~09:10 객관식 플래시카드 가벼운 워밍업', done: false },
+          { id: 't-1223-2', text: '10:00~11:30 ServiceNow CAD 시험 응시', done: false }
         ]
       }
     ];
@@ -322,14 +354,14 @@
 
     return {
       id: 'exam-servicenow-cad',
-      cadPlanVersion: 6,
+      cadPlanVersion: 7,
       title: 'ServiceNow CAD',
       fullName: 'ServiceNow Certified Application Developer',
       badge: 'CAD',
-      description: '12/9 재조정 플랜 · 유데미 11세트(604문항) 2회독 + 다회 오답 집중 3회독',
-      targetDateTime: '2026-12-21T10:00:00+09:00',
+      description: '12/17 재조정(12/23 시험) · 유데미 11세트(604문항) 2회독 + 다회 오답 집중 3회독',
+      targetDateTime: '2026-12-23T10:00:00+09:00',
       startDate: '2026-12-03',
-      endDate: '2026-12-21',
+      endDate: '2026-12-23',
       targetPassRate: 90,
       mockQuestionCount: 60,
       mockDurationMin: 90,

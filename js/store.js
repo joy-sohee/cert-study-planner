@@ -202,6 +202,71 @@
       cad.cadPlanVersion = 6;
       changed = true;
     }
+    if ((cad.cadPlanVersion || 1) < 7) {
+      // Non-destructive v7 reschedule: move exam to 2026-12-23 10:00 KST,
+      // preserve ALL past (< 2026-12-17) days, done: true tasks, practiceTests, and wrongNotes.
+      const CUTOFF_DATE = '2026-12-17';
+      const existingSchedule = Array.isArray(cad.schedule) ? cad.schedule : [];
+      const preservedPast = existingSchedule.filter((d) => d && d.date && d.date < CUTOFF_DATE);
+      const existingFutureByDate = new Map();
+      existingSchedule.forEach((d) => {
+        if (d && d.date && d.date >= CUTOFF_DATE) {
+          existingFutureByDate.set(d.date, d);
+        }
+      });
+
+      const nextFuture = [];
+      (freshCad.schedule || [])
+        .filter((sd) => sd.date >= CUTOFF_DATE)
+        .forEach((sd) => {
+          const ex = existingFutureByDate.get(sd.date);
+          const doneTasks = ex && Array.isArray(ex.tasks) ? ex.tasks.filter((t) => t && t.done) : [];
+          const hasMemo = Boolean(ex && ex.memo && ex.memo.trim());
+          if (ex && (doneTasks.length > 0 || hasMemo)) {
+            const seenTexts = new Set(doneTasks.map((t) => (t.text || '').trim()));
+            const mergedTasks = [...doneTasks];
+            (sd.tasks || []).forEach((st) => {
+              if (!seenTexts.has((st.text || '').trim())) {
+                mergedTasks.push({ ...st, done: false });
+              }
+            });
+            nextFuture.push({
+              ...sd,
+              memo: ex.memo || '',
+              tasks: mergedTasks
+            });
+          } else {
+            nextFuture.push({
+              ...sd,
+              tasks: (sd.tasks || []).map((t) => ({ ...t }))
+            });
+          }
+          existingFutureByDate.delete(sd.date);
+        });
+
+      // Preserve any custom user-added dates beyond 2026-12-23
+      existingFutureByDate.forEach((ex, dateStr) => {
+        if (dateStr > '2026-12-23') {
+          nextFuture.push(ex);
+        }
+      });
+
+      cad.schedule = [...preservedPast, ...nextFuture].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      cad.targetDateTime = freshCad.targetDateTime;
+      cad.endDate = freshCad.endDate;
+      if (cad.description && cad.description.includes('631문항')) {
+        cad.description = '12/17 재조정(12/23 시험) · 유데미 12세트(631문항) 2회독 + 다회 오답 집중 3회독';
+      } else {
+        cad.description = freshCad.description;
+      }
+      cad.weekTitles = {
+        ...(cad.weekTitles || {}),
+        3: freshCad.weekTitles[3],
+        4: freshCad.weekTitles[4]
+      };
+      cad.cadPlanVersion = 7;
+      changed = true;
+    }
     return changed;
   }
 

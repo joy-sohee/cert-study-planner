@@ -202,47 +202,194 @@
       cad.cadPlanVersion = 6;
       changed = true;
     }
-    if ((cad.cadPlanVersion || 1) < 7) {
-      // Non-destructive v7 reschedule: move exam to 2026-12-23 10:00 KST,
-      // preserve ALL past (< 2026-12-17) days, done: true tasks, practiceTests, and wrongNotes.
-      const CUTOFF_DATE = '2026-12-17';
+    if ((cad.cadPlanVersion || 1) < 8) {
+      // Non-destructive v8 reschedule:
+      // - Exam moved to 2026-12-23 10:00 KST
+      // - Preserve 12/03~12/15, ALL done: true tasks, memo, practiceTests, wrongNotes, roundCount, themeId
+      // - Mark 2026-12-16 as rest/carry-over if no done tasks, and distribute 12/17~12/22 recovery schedule
       const existingSchedule = Array.isArray(cad.schedule) ? cad.schedule : [];
-      const preservedPast = existingSchedule.filter((d) => d && d.date && d.date < CUTOFF_DATE);
+      const preservedPast = existingSchedule.filter((d) => d && d.date && d.date < '2026-12-16');
+
+      const ex16 = existingSchedule.find((d) => d && d.date === '2026-12-16');
+      const done16 = ex16 && Array.isArray(ex16.tasks) ? ex16.tasks.filter((t) => t && t.done) : [];
+      const undone16 = ex16 && Array.isArray(ex16.tasks) ? ex16.tasks.filter((t) => t && !t.done) : [];
+
+      const day16 =
+        done16.length > 0
+          ? {
+              ...ex16,
+              tasks: done16
+            }
+          : {
+              id: (ex16 && ex16.id) || 'day-2026-12-16',
+              date: '2026-12-16',
+              week: 3,
+              hoursLabel: '휴식',
+              isOffDay: true,
+              isExamDay: false,
+              offReason: '휴식 · 컨디션 난조로 12/17~12/22 이월',
+              memo: (ex16 && ex16.memo) || '',
+              tasks: []
+            };
+
       const existingFutureByDate = new Map();
+      const globalDoneTexts = new Set(done16.map((t) => (t.text || '').trim()).filter(Boolean));
       existingSchedule.forEach((d) => {
-        if (d && d.date && d.date >= CUTOFF_DATE) {
+        if (d && d.date && d.date >= '2026-12-17') {
           existingFutureByDate.set(d.date, d);
+          if (Array.isArray(d.tasks)) {
+            d.tasks.forEach((t) => {
+              if (t && t.done && t.text) globalDoneTexts.add(t.text.trim());
+            });
+          }
         }
       });
 
-      const nextFuture = [];
-      (freshCad.schedule || [])
-        .filter((sd) => sd.date >= CUTOFF_DATE)
-        .forEach((sd) => {
-          const ex = existingFutureByDate.get(sd.date);
-          const doneTasks = ex && Array.isArray(ex.tasks) ? ex.tasks.filter((t) => t && t.done) : [];
-          const hasMemo = Boolean(ex && ex.memo && ex.memo.trim());
-          if (ex && (doneTasks.length > 0 || hasMemo)) {
-            const seenTexts = new Set(doneTasks.map((t) => (t.text || '').trim()));
-            const mergedTasks = [...doneTasks];
-            (sd.tasks || []).forEach((st) => {
-              if (!seenTexts.has((st.text || '').trim())) {
-                mergedTasks.push({ ...st, done: false });
-              }
-            });
-            nextFuture.push({
-              ...sd,
-              memo: ex.memo || '',
-              tasks: mergedTasks
-            });
-          } else {
-            nextFuture.push({
-              ...sd,
-              tasks: (sd.tasks || []).map((t) => ({ ...t }))
-            });
+      const is631Plan =
+        (Array.isArray(cad.practiceTests) && cad.practiceTests.length >= 12) ||
+        Boolean(cad.description && cad.description.includes('631문항')) ||
+        existingSchedule.some(
+          (d) =>
+            d &&
+            Array.isArray(d.tasks) &&
+            d.tasks.some((t) => t && t.text && t.text.includes('Additional 3'))
+        );
+
+      let targetFutureTemplates;
+      if (is631Plan) {
+        const flashReview16 = undone16.find((t) => t && t.text && t.text.includes('오답노트·플래시카드'));
+        const flashReviewText = flashReview16
+          ? flashReview16.text
+          : '2회독 전 오답노트·플래시카드 1회전 집중 암기 (다회 오답 최우선 → 미암기 전체)';
+
+        targetFutureTemplates = [
+          {
+            id: 'day-2026-12-17',
+            date: '2026-12-17',
+            week: 3,
+            hoursLabel: '1.5~2h',
+            isOffDay: false,
+            isExamDay: false,
+            offReason: '',
+            memo: '',
+            tasks: [
+              { id: 't-1217-1', text: flashReviewText, done: false },
+              { id: 't-1217-2', text: '[강의A] Exam 1 (29문항) 2회독 속도전', done: false },
+              { id: 't-1217-3', text: '[강의A] Exam 2 (29문항) 2회독 속도전', done: false }
+            ]
+          },
+          {
+            id: 'day-2026-12-18',
+            date: '2026-12-18',
+            week: 3,
+            hoursLabel: '2h',
+            isOffDay: false,
+            isExamDay: false,
+            offReason: '',
+            memo: '',
+            tasks: [
+              { id: 't-1218-1', text: '[강의A] Exam 3 (29문항) 2회독 속도전', done: false },
+              { id: 't-1218-2', text: '[강의A] Exam 4 (29문항) 2회독 속도전', done: false },
+              { id: 't-1218-3', text: '[강의A] Exam 5 (80문항) 2회독 속도전 + 2중 오답 확인', done: false }
+            ]
+          },
+          {
+            id: 'day-2026-12-19',
+            date: '2026-12-19',
+            week: 3,
+            hoursLabel: '2.5~3h',
+            isOffDay: false,
+            isExamDay: false,
+            offReason: '',
+            memo: '',
+            tasks: [
+              { id: 't-1219-1', text: '[강의A] Exam 6 (124문항) 2회독 속도전 + 취약 영역 2중 오답 복습 (★강의A 2회독 완주!)', done: false },
+              { id: 't-1219-2', text: '[강의B] Additional 3: DEC 2026 Australia (11문항) 2회독 속도전 + 2중 오답 복습', done: false }
+            ]
+          },
+          {
+            id: 'day-2026-12-20',
+            date: '2026-12-20',
+            week: 3,
+            hoursLabel: '2.5~3h',
+            isOffDay: false,
+            isExamDay: false,
+            offReason: '',
+            memo: '',
+            tasks: [
+              { id: 't-1220-1', text: '[강의B] Real Exam 1 (60문항) 2회독 속도전', done: false },
+              { id: 't-1220-2', text: '[강의B] Real Exam 2 (60문항) 2회독 속도전', done: false },
+              { id: 't-1220-3', text: '[강의B] Additional 1: OCT 2026 Zurich (60문항) 2회독', done: false }
+            ]
+          },
+          {
+            id: 'day-2026-12-21',
+            date: '2026-12-21',
+            week: 4,
+            hoursLabel: '2~2.5h',
+            isOffDay: false,
+            isExamDay: false,
+            offReason: '',
+            memo: '',
+            tasks: [
+              { id: 't-1221-1', text: '오전 10:00 맞춰 최종 모의고사 리허설 ([강의B] Real Exam 3 60문항 90분 엄수)', done: false },
+              { id: 't-1221-2', text: '[강의B] Additional 2: DEC 2026 Australia (60문항) 2회독 (★전체 631문항 2회독 완주!)', done: false },
+              { id: 't-1221-3', text: '전 세트 정답률 90% 이상 도달 확인 & 2중·3중 다회 오답 정리', done: false }
+            ]
+          },
+          {
+            id: 'day-2026-12-22',
+            date: '2026-12-22',
+            week: 4,
+            hoursLabel: '1.5~2h',
+            isOffDay: false,
+            isExamDay: false,
+            offReason: '',
+            memo: '',
+            tasks: [
+              { id: 't-1222-1', text: '새 문제 금지 — 최우선 2중·3중 다회 오답 전체 3회독 소거 & 객관식 플래시카드 2회 스캔 + NotebookLM 팟캐스트', done: false },
+              { id: 't-1222-2', text: '시험 환경·신분증 점검 & 충분한 수면', done: false }
+            ]
+          },
+          {
+            id: 'day-2026-12-23',
+            date: '2026-12-23',
+            week: 4,
+            hoursLabel: 'D-Day',
+            isOffDay: false,
+            isExamDay: true,
+            offReason: '',
+            memo: '',
+            tasks: [
+              { id: 't-1223-1', text: '08:30~09:10 객관식 플래시카드 가벼운 워밍업', done: false },
+              { id: 't-1223-2', text: '10:00~11:30 ServiceNow CAD 시험 응시', done: false }
+            ]
           }
-          existingFutureByDate.delete(sd.date);
+        ];
+      } else {
+        targetFutureTemplates = (freshCad.schedule || []).filter((sd) => sd.date >= '2026-12-17');
+      }
+
+      const nextFuture = [];
+      targetFutureTemplates.forEach((sd) => {
+        const ex = existingFutureByDate.get(sd.date);
+        const doneTasks = ex && Array.isArray(ex.tasks) ? ex.tasks.filter((t) => t && t.done) : [];
+        const hasMemo = Boolean(ex && ex.memo && ex.memo.trim());
+        const mergedTasks = [...doneTasks];
+        const daySeen = new Set(doneTasks.map((t) => (t.text || '').trim()));
+        (sd.tasks || []).forEach((st) => {
+          const txt = (st.text || '').trim();
+          if (!daySeen.has(txt) && !globalDoneTexts.has(txt)) {
+            mergedTasks.push({ ...st, done: false });
+          }
         });
+        nextFuture.push({
+          ...sd,
+          memo: hasMemo ? ex.memo : '',
+          tasks: mergedTasks
+        });
+        existingFutureByDate.delete(sd.date);
+      });
 
       // Preserve any custom user-added dates beyond 2026-12-23
       existingFutureByDate.forEach((ex, dateStr) => {
@@ -251,11 +398,11 @@
         }
       });
 
-      cad.schedule = [...preservedPast, ...nextFuture].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      cad.schedule = [...preservedPast, day16, ...nextFuture].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
       cad.targetDateTime = freshCad.targetDateTime;
       cad.endDate = freshCad.endDate;
-      if (cad.description && cad.description.includes('631문항')) {
-        cad.description = '12/17 재조정(12/23 시험) · 유데미 12세트(631문항) 2회독 + 다회 오답 집중 3회독';
+      if (is631Plan) {
+        cad.description = '12/17 재조정(12/23 시험 · 12/16 휴식 이월) · 유데미 12세트(631문항) 2회독 + 다회 오답 집중 3회독';
       } else {
         cad.description = freshCad.description;
       }
@@ -264,7 +411,7 @@
         3: freshCad.weekTitles[3],
         4: freshCad.weekTitles[4]
       };
-      cad.cadPlanVersion = 7;
+      cad.cadPlanVersion = 8;
       changed = true;
     }
     return changed;
@@ -279,8 +426,9 @@
           if (!parsed.exams.some((e) => e.id === parsed.activeExamId)) {
             parsed.activeExamId = parsed.exams[0].id;
           }
-          // Migrate ServiceNow CAD to the real 11-set (604q) x 3-round Udemy plan while preserving ALL wrongNotes & practiceTests!
+          // Migrate ServiceNow CAD plan while preserving ALL user progress, wrongNotes & practiceTests!
           if (migrateCadPlanIfNeeded(parsed)) {
+            parsed.updatedAt = new Date().toISOString();
             saveState(parsed);
           }
           return parsed;
@@ -332,10 +480,20 @@
       updatedAt: remoteState.updatedAt || new Date().toISOString(),
       exams: remoteState.exams
     };
-    migrateCadPlanIfNeeded(state);
+    const didMigrate = migrateCadPlanIfNeeded(state);
+    if (didMigrate) {
+      state.updatedAt = new Date().toISOString();
+    }
     notify(true);
     if (global.CertTimer) {
       global.CertTimer.syncFromExam(getActiveExam(), false);
+    }
+    if (didMigrate && global.CertCloudSync) {
+      setTimeout(() => {
+        if (global.CertCloudSync) {
+          global.CertCloudSync.scheduleAutoPush();
+        }
+      }, 50);
     }
   }
 
@@ -749,7 +907,7 @@
   }
 
   function importJson(jsonText, mode) {
-    const parsed = JSON.parse(jsonText);
+    const parsed = JSON.parse(String(jsonText || '').replace(/^\uFEFF/, ''));
     if (parsed && parsed.type === 'single_exam' && parsed.exam && parsed.exam.title) {
       const s = getState();
       const importedExam = { ...parsed.exam };

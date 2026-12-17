@@ -35,8 +35,8 @@
     const weekTitles = {
       1: '1주차 (12/3~12/6) · 가벼운 스타트 & 1회독 기초 (완료)',
       2: '2주차 (12/7~12/13) · 12/9 재조정 · 남은 1회독 완주 (604문항)',
-      3: '3주차 (12/14~12/20) · 컨디션 회복 · 전 세트 2회독 분산 & 기본기 다지기',
-      4: '4주차 (12/21~12/23) · 취약 오답 3회독 소거 & 최종 리허설 · 12/23 D-Day'
+      3: '3주차 (12/14~12/20) · 12/16 휴식 이월 · 컨디션 회복 2회독 분산',
+      4: '4주차 (12/21~12/23) · 최종 리허설 & 다회 오답 3회독 · 12/23 D-Day'
     };
 
     const schedule = [
@@ -222,15 +222,12 @@
         id: 'day-2026-12-16',
         date: '2026-12-16',
         week: 3,
-        hoursLabel: '2~2.5h',
-        isOffDay: false,
+        hoursLabel: '휴식',
+        isOffDay: true,
         isExamDay: false,
-        offReason: '',
+        offReason: '휴식 · 컨디션 난조로 12/17~12/22 이월',
         memo: '',
-        tasks: [
-          { id: 't-1216-1', text: '[강의B] Real Exam 1 (60문항) 2회독 (속도전)', done: false },
-          { id: 't-1216-2', text: '[강의B] Real Exam 2 (60문항) 2회독 (속도전) + 2중 오답 복습', done: false }
-        ]
+        tasks: []
       },
       {
         id: 'day-2026-12-17',
@@ -242,7 +239,7 @@
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1217-1', text: '[강의B] Real Exam 3 (60문항) 2회독', done: false },
+          { id: 't-1217-1', text: '[강의B] Real Exam 1 (60문항) 2회독 (속도전)', done: false },
           { id: 't-1217-2', text: '컨디션 회복 · 오답 15분 가벼운 복습 & 휴식', done: false }
         ]
       },
@@ -250,13 +247,13 @@
         id: 'day-2026-12-18',
         date: '2026-12-18',
         week: 3,
-        hoursLabel: '1.5~2h',
+        hoursLabel: '2h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1218-1', text: '[강의B] Additional 1: JAN 2026 Zurich (60문항) 2회독', done: false },
+          { id: 't-1218-1', text: '[강의B] Real Exam 2 (60문항) 2회독 (속도전)', done: false },
           { id: 't-1218-2', text: '2중 오답 노트 20개 플래시카드 가볍게 스캔', done: false }
         ]
       },
@@ -264,28 +261,30 @@
         id: 'day-2026-12-19',
         date: '2026-12-19',
         week: 3,
-        hoursLabel: '2~2.5h',
+        hoursLabel: '2.5~3h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1219-1', text: '[강의A] Exam 6 (124문항) 2회독 (★전체 604문항 2회독 완주!)', done: false },
-          { id: 't-1219-2', text: '취약 영역 2중 오답 복습', done: false }
+          { id: 't-1219-1', text: '[강의B] Real Exam 3 (60문항) 2회독', done: false },
+          { id: 't-1219-2', text: '[강의B] Additional 1: JAN 2026 Zurich (60문항) 2회독', done: false },
+          { id: 't-1219-3', text: '취약 영역 2중 오답 복습', done: false }
         ]
       },
       {
         id: 'day-2026-12-20',
         date: '2026-12-20',
         week: 3,
-        hoursLabel: '1.5~2h',
+        hoursLabel: '2.5~3h',
         isOffDay: false,
         isExamDay: false,
         offReason: '',
         memo: '',
         tasks: [
-          { id: 't-1220-1', text: '전 세트 정답률 90% 이상 도달 확인 & 다회 오답 정리', done: false },
-          { id: 't-1220-2', text: 'NotebookLM 팟캐스트 청취 & 일찍 취침(컨디션 회복)', done: false }
+          { id: 't-1220-1', text: '[강의A] Exam 6 (124문항) 2회독 (★전체 604문항 2회독 완주!)', done: false },
+          { id: 't-1220-2', text: '전 세트 정답률 90% 이상 도달 확인 & 다회 오답 정리', done: false },
+          { id: 't-1220-3', text: 'NotebookLM 팟캐스트 청취 & 일찍 취침(컨디션 회복)', done: false }
         ]
       },
 
@@ -354,11 +353,11 @@
 
     return {
       id: 'exam-servicenow-cad',
-      cadPlanVersion: 7,
+      cadPlanVersion: 8,
       title: 'ServiceNow CAD',
       fullName: 'ServiceNow Certified Application Developer',
       badge: 'CAD',
-      description: '12/17 재조정(12/23 시험) · 유데미 11세트(604문항) 2회독 + 다회 오답 집중 3회독',
+      description: '12/17 재조정(12/23 시험 · 12/16 휴식 이월) · 유데미 11세트(604문항) 2회독 + 다회 오답 집중 3회독',
       targetDateTime: '2026-12-23T10:00:00+09:00',
       startDate: '2026-12-03',
       endDate: '2026-12-23',

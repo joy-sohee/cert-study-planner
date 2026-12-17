@@ -1,5 +1,5 @@
 // sw.js — CertPrep Studio Offline-Ready Service Worker
-const CACHE_NAME = 'certprep-studio-v15';
+const CACHE_NAME = 'certprep-studio-v16';
 
 const APP_SHELL_ASSETS = [
   './',

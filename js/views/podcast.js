@@ -44,6 +44,7 @@
               <span class="badge" style="background:rgba(98,216,78,0.2);color:#62D84E;">✨ 자동 최신화 · ${escapeHtml(formatUpdatedTime(episode.generatedAt))}</span>
               <span class="badge" style="background:rgba(255,255,255,0.14);color:#FFFFFF;">${escapeHtml(episode.dDayLabel || 'D-Day')}</span>
               <span class="badge" style="background:rgba(255,255,255,0.14);color:#FFFFFF;">핵심 오답 ${episode.featuredCount}문항</span>
+              <span class="badge" style="background:${episode.excludeMastered ? 'rgba(98,216,78,0.2)' : 'rgba(245,158,11,0.24)'};color:${episode.excludeMastered ? '#9EEB90' : '#FDE68A'};">${episode.excludeMastered ? `외웠음 ${episode.excludedMasteredCount}문항 제외` : `외웠음 ${episode.includedMasteredCount}문항 포함`}</span>
               <span class="badge" style="background:rgba(28,176,246,0.22);color:#93E2FF;">Google NotebookLM 전용</span>
             </div>
             <h2 class="podcast-ep-title">${escapeHtml(exam.title)} · ${escapeHtml(episode.modeLabel)}</h2>
@@ -57,12 +58,35 @@
             🔥 최우선 취약점 집중
           </button>
           <button type="button" class="podcast-mode-btn ${ps.mode === 'allReview' ? 'active' : ''}" data-action="podcast-mode" data-mode="allReview">
-            📚 미암기 오답 전체
+            📚 ${episode.excludeMastered ? '미암기 오답 전체' : '전체 오답'}
           </button>
           <button type="button" class="podcast-mode-btn ${ps.mode === 'brief' ? 'active' : ''}" data-action="podcast-mode" data-mode="brief">
             ⚡ 시험 직전 초압축
           </button>
         </div>
+
+        <!-- Exclude Mastered Toggle & Filter Counts -->
+        <div class="podcast-filter-bar">
+          <label class="podcast-exclude-toggle">
+            <input type="checkbox" data-action="podcast-toggle-exclude-mastered" ${episode.excludeMastered ? 'checked' : ''} />
+            <span>외웠음 문제 제외</span>
+          </label>
+          <div class="podcast-filter-counts">
+            <span class="podcast-count-pill included">포함 미암기 <strong>${episode.includedUnmasteredCount}문항</strong>${episode.excludeMastered && episode.totalUnmasteredCount > episode.includedUnmasteredCount ? ` <span class="podcast-count-sub">(전체 미암기 ${episode.totalUnmasteredCount}문항 중)</span>` : ''}</span>
+            ${
+              episode.excludeMastered
+                ? `<span class="podcast-count-pill excluded">제외된 외웠음 <strong>${episode.excludedMasteredCount}문항</strong></span>`
+                : `<span class="podcast-count-pill included-mastered">포함 외웠음 <strong>${episode.includedMasteredCount}문항</strong> · 제외된 외웠음 <strong>${episode.excludedMasteredCount}문항</strong></span>`
+            }
+          </div>
+        </div>
+        ${
+          episode.excludeMastered && episode.featuredCount === 0 && analysis.stats.totalWrongNotes > 0
+            ? `<div class="podcast-empty-unmastered">🎉 현재 등록된 오답 ${analysis.stats.totalWrongNotes}문항이 모두 <strong>'외웠음'</strong> 상태라 제외되었습니다. 전체 문항으로 팟캐스트 소스를 만들려면 위 <strong>'외웠음 문제 제외'</strong> 체크를 해제해 주세요.</div>`
+            : analysis.stats.totalWrongNotes === 0
+            ? `<div class="podcast-empty-unmastered">📝 아직 등록된 오답 문항이 없습니다. 유데미 풀이를 분석하거나 오답을 추가하면 브리핑 소스가 자동 구성됩니다.</div>`
+            : ''
+        }
 
         <!-- 3-Step Guide -->
         <div class="nlm-steps-grid">

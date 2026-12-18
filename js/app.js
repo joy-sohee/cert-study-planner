@@ -966,6 +966,10 @@
           global.ViewFlashcards.resetPosition();
           renderActiveView();
           break;
+        case 'podcast-toggle-exclude-mastered':
+          global.CertPodcast.setExcludeMastered(target.checked);
+          renderActiveView();
+          break;
       }
     });
 
@@ -1075,7 +1079,7 @@
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!hadController || refreshing) return;
-        const reloadKey = 'certprep_sw_reloaded_v18';
+        const reloadKey = 'certprep_sw_reloaded_v19';
         try {
           if (sessionStorage.getItem(reloadKey)) return;
           sessionStorage.setItem(reloadKey, '1');

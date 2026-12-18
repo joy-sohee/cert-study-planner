@@ -42,9 +42,23 @@
     if (Array.isArray(viewState.shuffledOrder)) {
       const orderMap = new Map(viewState.shuffledOrder.map((id, i) => [id, i]));
       cards = cards.slice().sort((a, b) => {
+        if (viewState.queueMode === 'review') {
+          const aGroup = (a.wrongCount || 1) >= 2 ? 0 : 1;
+          const bGroup = (b.wrongCount || 1) >= 2 ? 0 : 1;
+          if (aGroup !== bGroup) return aGroup - bGroup;
+        }
         const ia = orderMap.has(a.id) ? orderMap.get(a.id) : 99999;
         const ib = orderMap.has(b.id) ? orderMap.get(b.id) : 99999;
         return ia - ib;
+      });
+    } else if (viewState.queueMode === 'review') {
+      cards = cards.slice().sort((a, b) => {
+        const aw = a.wrongCount || 1;
+        const bw = b.wrongCount || 1;
+        const aGroup = aw >= 2 ? 0 : 1;
+        const bGroup = bw >= 2 ? 0 : 1;
+        if (aGroup !== bGroup) return aGroup - bGroup;
+        return bw - aw;
       });
     }
 

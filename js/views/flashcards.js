@@ -7,7 +7,7 @@
   const { escapeHtml, formatRichText, icon } = global.CertUtils;
 
   const viewState = {
-    queueMode: 'review', // 'review' | 'double' | 'all' | 'mastered'
+    queueMode: 'review', // 'review' | 'double' | 'relapsed' | 'all' | 'mastered'
     domainId: 'all',
     currentIndex: 0,
     flipped: false,
@@ -30,11 +30,18 @@
     }
   }
 
+  function getReviewPriorityGroup(note) {
+    if (note && note.relapsedAfterMastery) return 0;
+    if ((note && note.wrongCount ? note.wrongCount : 1) >= 2) return 1;
+    return 2;
+  }
+
   function getDeck(exam) {
     let cards = exam.wrongNotes.filter((n) => {
       if (viewState.domainId !== 'all' && n.domainId !== viewState.domainId) return false;
       if (viewState.queueMode === 'review') return n.mastery !== 'mastered';
       if (viewState.queueMode === 'double') return (n.wrongCount || 1) >= 2;
+      if (viewState.queueMode === 'relapsed') return Boolean(n.relapsedAfterMastery);
       if (viewState.queueMode === 'mastered') return n.mastery === 'mastered';
       return true;
     });
@@ -43,8 +50,8 @@
       const orderMap = new Map(viewState.shuffledOrder.map((id, i) => [id, i]));
       cards = cards.slice().sort((a, b) => {
         if (viewState.queueMode === 'review') {
-          const aGroup = (a.wrongCount || 1) >= 2 ? 0 : 1;
-          const bGroup = (b.wrongCount || 1) >= 2 ? 0 : 1;
+          const aGroup = getReviewPriorityGroup(a);
+          const bGroup = getReviewPriorityGroup(b);
           if (aGroup !== bGroup) return aGroup - bGroup;
         }
         const ia = orderMap.has(a.id) ? orderMap.get(a.id) : 99999;
@@ -53,12 +60,13 @@
       });
     } else if (viewState.queueMode === 'review') {
       cards = cards.slice().sort((a, b) => {
+        const aGroup = getReviewPriorityGroup(a);
+        const bGroup = getReviewPriorityGroup(b);
+        if (aGroup !== bGroup) return aGroup - bGroup;
         const aw = a.wrongCount || 1;
         const bw = b.wrongCount || 1;
-        const aGroup = aw >= 2 ? 0 : 1;
-        const bGroup = bw >= 2 ? 0 : 1;
-        if (aGroup !== bGroup) return aGroup - bGroup;
-        return bw - aw;
+        if (bw !== aw) return bw - aw;
+        return (Number(b.relapseCount) || 0) - (Number(a.relapseCount) || 0);
       });
     }
 
@@ -113,11 +121,14 @@
 
     const reviewCount = exam.wrongNotes.filter((n) => n.mastery !== 'mastered').length;
     const doubleCount = exam.wrongNotes.filter((n) => (n.wrongCount || 1) >= 2).length;
+    const relapsedCount = exam.wrongNotes.filter((n) => Boolean(n.relapsedAfterMastery)).length;
     const masteredCount = exam.wrongNotes.filter((n) => n.mastery === 'mastered').length;
     const totalCount = exam.wrongNotes.length;
 
     const dom = card ? domainMap[card.domainId] : null;
     const wc = card ? card.wrongCount || 1 : 1;
+    const isRelapsed = Boolean(card && card.relapsedAfterMastery);
+    const relapseCnt = card ? Number(card.relapseCount) || 0 : 0;
     const options = card && Array.isArray(card.options) ? card.options : [];
     const hasOptions = options.length > 0;
     const correctCount = options.filter((o) => o.isCorrect).length;
@@ -252,6 +263,9 @@
           <button type="button" class="pill-tab danger ${viewState.queueMode === 'double' ? 'active' : ''}" data-action="fc-queue" data-mode="double">
             🔥 2중 오답 집중 <span class="badge ${viewState.queueMode === 'double' ? 'badge-navy' : 'badge-danger'}">${doubleCount}</span>
           </button>
+          <button type="button" class="pill-tab warning ${viewState.queueMode === 'relapsed' ? 'active' : ''}" data-action="fc-queue" data-mode="relapsed">
+            ⚠️ 암기 후 재오답 <span class="badge ${viewState.queueMode === 'relapsed' ? 'badge-navy' : 'badge-warning'}">${relapsedCount}</span>
+          </button>
           <button type="button" class="pill-tab ${viewState.queueMode === 'all' ? 'active' : ''}" data-action="fc-queue" data-mode="all">
             전체 카드 <span class="badge badge-neutral">${totalCount}</span>
           </button>
@@ -293,8 +307,12 @@
                   <div class="flip-face front">
                     <div class="flip-face-top">
                       <span class="badge badge-navy">${dom ? `영역 ${dom.number} · ${escapeHtml(dom.name)}` : '핵심 암기'}</span>
-                      <div style="display:flex;gap:6px;">
+                      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
                         ${wc >= 2 ? `<span class="badge badge-danger">🔥 ${wc}중 오답</span>` : ''}
+                        ${isRelapsed ? `<span class="badge badge-warning">⚠️ 암기 후 재오답${relapseCnt > 1 ? ` (${relapseCnt}회)` : ''}</span>` : ''}
+                        <button type="button" class="fc-relapse-toggle-btn ${isRelapsed ? 'active' : ''}" data-action="fc-toggle-relapsed" data-note-id="${escapeHtml(card.id)}" data-no-flip="true" title="암기 후 재오답 수동 체크/해제">
+                          ${isRelapsed ? '☑ 재오답 해제' : '☐ ⚠️ 재오답 체크'}
+                        </button>
                         <span class="badge ${card.mastery === 'mastered' ? 'badge-success' : 'badge-neutral'}">${card.mastery === 'mastered' ? '외웠음' : '복습 중'}</span>
                       </div>
                     </div>
@@ -314,7 +332,13 @@
                   <div class="flip-face back">
                     <div class="flip-face-top">
                       <span class="badge badge-success">${hasOptions ? 'ANSWER · 채점 결과' : 'ANSWER · 핵심 정답'}</span>
-                      ${wc >= 2 ? `<span class="badge badge-danger">🔥 ${wc}중 오답</span>` : ''}
+                      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+                        ${wc >= 2 ? `<span class="badge badge-danger">🔥 ${wc}중 오답</span>` : ''}
+                        ${isRelapsed ? `<span class="badge badge-warning">⚠️ 암기 후 재오답${relapseCnt > 1 ? ` (${relapseCnt}회)` : ''}</span>` : ''}
+                        <button type="button" class="fc-relapse-toggle-btn ${isRelapsed ? 'active' : ''}" data-action="fc-toggle-relapsed" data-note-id="${escapeHtml(card.id)}" data-no-flip="true" title="암기 후 재오답 수동 체크/해제">
+                          ${isRelapsed ? '☑ 재오답 해제' : '☐ ⚠️ 재오답 체크'}
+                        </button>
+                      </div>
                     </div>
 
                     <div class="flip-face-center">

@@ -689,6 +689,22 @@
     });
   }
 
+  function markRelapsed(note, nowIso) {
+    note.relapsedAfterMastery = true;
+    note.relapseCount = (Number(note.relapseCount) || 0) + 1;
+    note.lastRelapsedAt = nowIso || new Date().toISOString();
+  }
+
+  function applyRelapsedFlag(note, flag) {
+    if (flag) {
+      note.relapsedAfterMastery = true;
+      note.relapseCount = Math.max(1, Number(note.relapseCount) || 0);
+      note.lastRelapsedAt = note.lastRelapsedAt || new Date().toISOString();
+    } else {
+      note.relapsedAfterMastery = false;
+    }
+  }
+
   // Wrong Notes & Flashcards Actions
   function upsertWrongNote(noteData) {
     updateActiveExam((exam) => {
@@ -696,6 +712,7 @@
       if (idx >= 0) {
         exam.wrongNotes[idx] = { ...exam.wrongNotes[idx], ...noteData };
       } else {
+        const relapsed = Boolean(noteData.relapsedAfterMastery);
         exam.wrongNotes.unshift({
           id: global.CertUtils.generateId('wn'),
           domainId: noteData.domainId || (exam.domains[0] ? exam.domains[0].id : ''),
@@ -706,6 +723,11 @@
           options: Array.isArray(noteData.options) ? noteData.options : [],
           wrongCount: Math.max(1, Number(noteData.wrongCount) || 1),
           mastery: noteData.mastery || 'review',
+          relapsedAfterMastery: relapsed,
+          relapseCount: Math.max(relapsed ? 1 : 0, Number(noteData.relapseCount) || 0),
+          ...(noteData.lastRelapsedAt || relapsed
+            ? { lastRelapsedAt: noteData.lastRelapsedAt || new Date().toISOString() }
+            : {}),
           source: noteData.source || '',
           createdAt: new Date().toISOString()
         });
@@ -714,7 +736,8 @@
   }
 
   function applyUdemyImport(payload) {
-    const result = { added: 0, incremented: 0, promotedDouble: 0, dumpRecorded: false };
+    const result = { added: 0, incremented: 0, promotedDouble: 0, relapsedCount: 0, dumpRecorded: false };
+    const nowIso = new Date().toISOString();
     updateActiveExam((exam) => {
       // 1. Record score into Dump Tracker if enabled
       if (payload.recordDump && payload.totalQuestions > 0) {
@@ -758,8 +781,13 @@
           const existing = exam.wrongNotes.find((n) => n.id === item.matchedNoteId);
           if (existing) {
             const prev = existing.wrongCount || 1;
+            const wasMastered = existing.mastery === 'mastered';
             existing.wrongCount = prev + 1;
             existing.mastery = 'review';
+            if (wasMastered) {
+              markRelapsed(existing, nowIso);
+              result.relapsedCount++;
+            }
             if (item.formattedWrong && !existing.myWrongAnswer) {
               existing.myWrongAnswer = item.formattedWrong;
             }
@@ -785,8 +813,10 @@
           options: Array.isArray(item.options) ? item.options.map((o) => ({ ...o })) : [],
           wrongCount: 1,
           mastery: 'review',
+          relapsedAfterMastery: false,
+          relapseCount: 0,
           source: payload.sourceTag || 'Udemy',
-          createdAt: new Date().toISOString()
+          createdAt: nowIso
         });
         result.added++;
       });
@@ -806,7 +836,11 @@
       if (!note) return;
       note.wrongCount = Math.max(1, (note.wrongCount || 1) + delta);
       if (delta > 0) {
+        const wasMastered = note.mastery === 'mastered';
         note.mastery = 'review';
+        if (wasMastered) {
+          markRelapsed(note);
+        }
       }
     });
   }
@@ -814,7 +848,30 @@
   function setNoteMastery(noteId, mastery) {
     updateActiveExam((exam) => {
       const note = exam.wrongNotes.find((n) => n.id === noteId);
-      if (note) note.mastery = mastery;
+      if (!note) return;
+      const wasMastered = note.mastery === 'mastered';
+      note.mastery = mastery;
+      if (wasMastered && mastery === 'review') {
+        markRelapsed(note);
+      }
+    });
+  }
+
+  function setNoteRelapsed(noteId, flag) {
+    updateActiveExam((exam) => {
+      const note = exam.wrongNotes.find((n) => n.id === noteId);
+      if (note) {
+        applyRelapsedFlag(note, Boolean(flag));
+      }
+    });
+  }
+
+  function toggleNoteRelapsed(noteId) {
+    updateActiveExam((exam) => {
+      const note = exam.wrongNotes.find((n) => n.id === noteId);
+      if (note) {
+        applyRelapsedFlag(note, !note.relapsedAfterMastery);
+      }
     });
   }
 
@@ -864,6 +921,7 @@
 
     const totalWrongNotes = exam.wrongNotes.length;
     const doubleWrongCount = exam.wrongNotes.filter((n) => (n.wrongCount || 1) >= 2).length;
+    const relapsedCount = exam.wrongNotes.filter((n) => Boolean(n.relapsedAfterMastery)).length;
     const masteredCount = exam.wrongNotes.filter((n) => n.mastery === 'mastered').length;
     const masteryPct = totalWrongNotes > 0 ? Math.round((masteredCount / totalWrongNotes) * 100) : 0;
 
@@ -890,6 +948,7 @@
       passedTestsCount,
       totalWrongNotes,
       doubleWrongCount,
+      relapsedCount,
       masteredCount,
       masteryPct,
       domainCounts,
@@ -985,6 +1044,8 @@
     deleteWrongNote,
     adjustWrongCount,
     setNoteMastery,
+    setNoteRelapsed,
+    toggleNoteRelapsed,
     resetAllMastery,
     computeExamStats,
     exportAllJson,

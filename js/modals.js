@@ -924,7 +924,7 @@ Domain 4 · 통합 및 관리, 20</textarea>
             <div class="udemy-kpi-box hot">
               <span>🔥 기존 오답 재틀림</span>
               <strong style="color:var(--danger)">${summary.repeatWrongCount}건</strong>
-              <small>오답 +1 (2중 오답 승격)</small>
+              <small>${summary.relapsedWrongCount > 0 ? `⚠️ 암기 후 재오답 ${summary.relapsedWrongCount}건 포함` : '오답 +1 (2중 오답 승격)'}</small>
             </div>
             <div class="udemy-kpi-box">
               <span>가장 취약한 영역</span>
@@ -1016,7 +1016,9 @@ Domain 4 · 통합 및 관리, 20</textarea>
                               <span class="badge ${it.isCorrect ? 'badge-success' : 'badge-danger'}">${it.isCorrect ? '정답' : '오답'}</span>
                               ${
                                 isRepeat
-                                  ? `<span class="badge badge-danger">🔥 기존 오답 매칭 → ${it.matchedNoteWrongCount + 1}중 오답 승격</span>`
+                                  ? `<span class="badge badge-danger">🔥 기존 오답 매칭 → ${it.matchedNoteWrongCount + 1}중 오답 승격</span>${
+                                      it.matchedNoteMastered ? '<span class="badge badge-warning">⚠️ 암기 후 재오답</span>' : ''
+                                    }`
                                   : !it.isCorrect
                                   ? '<span class="badge badge-primary">✨ 신규 오답</span>'
                                   : ''
@@ -1159,6 +1161,7 @@ Domain 4 · 통합 및 관리, 20</textarea>
     if (res.dumpRecorded) msgParts.push(`덤프 ${summary.correctCount}/${summary.total}(${summary.accuracyPct}%) 기록`);
     if (res.added > 0) msgParts.push(`신규 오답 ${res.added}건 등록`);
     if (res.incremented > 0) msgParts.push(`기존 오답 ${res.incremented}건 +1${res.promotedDouble > 0 ? `(🔥 2중 오답 ${res.promotedDouble}건 승격!)` : ''}`);
+    if (res.relapsedCount > 0) msgParts.push(`⚠️ 암기 후 재오답 ${res.relapsedCount}문항 감지`);
     msgParts.push('🎙️ NotebookLM 취약점 소스 자동 업데이트!');
     showToast(`✅ 반영 완료: ${msgParts.join(' · ')}`, 'success');
   }

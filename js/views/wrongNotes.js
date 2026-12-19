@@ -7,7 +7,7 @@
   const { escapeHtml, formatRichText, icon } = global.CertUtils;
 
   const viewState = {
-    tab: 'all', // 'all' | 'double' | 'review' | 'mastered'
+    tab: 'all', // 'all' | 'double' | 'relapsed' | 'review' | 'mastered'
     domainId: 'all',
     search: '',
     sort: 'wrongDesc', // 'wrongDesc' | 'newest' | 'domain'
@@ -59,6 +59,7 @@
 
     const filtered = exam.wrongNotes.filter((n) => {
       if (viewState.tab === 'double' && (n.wrongCount || 1) < 2) return false;
+      if (viewState.tab === 'relapsed' && !n.relapsedAfterMastery) return false;
       if (viewState.tab === 'review' && n.mastery === 'mastered') return false;
       if (viewState.tab === 'mastered' && n.mastery !== 'mastered') return false;
       if (viewState.domainId !== 'all' && n.domainId !== viewState.domainId) return false;
@@ -96,6 +97,7 @@
     const domainMap = getDomainMap(exam);
     const totalCount = exam.wrongNotes.length;
     const doubleCount = exam.wrongNotes.filter((n) => (n.wrongCount || 1) >= 2).length;
+    const relapsedCount = exam.wrongNotes.filter((n) => Boolean(n.relapsedAfterMastery)).length;
     const reviewCount = exam.wrongNotes.filter((n) => n.mastery !== 'mastered').length;
     const masteredCount = exam.wrongNotes.filter((n) => n.mastery === 'mastered').length;
 
@@ -128,6 +130,9 @@
           </button>
           <button type="button" class="pill-tab danger ${viewState.tab === 'double' ? 'active' : ''}" data-action="note-tab" data-tab="double">
             🔥 최우선 암기 (2중 오답) <span class="badge ${viewState.tab === 'double' ? 'badge-navy' : 'badge-danger'}">${doubleCount}</span>
+          </button>
+          <button type="button" class="pill-tab warning ${viewState.tab === 'relapsed' ? 'active' : ''}" data-action="note-tab" data-tab="relapsed">
+            ⚠️ 암기 후 재오답 <span class="badge ${viewState.tab === 'relapsed' ? 'badge-navy' : 'badge-warning'}">${relapsedCount}</span>
           </button>
           <button type="button" class="pill-tab ${viewState.tab === 'review' ? 'active' : ''}" data-action="note-tab" data-tab="review">
             미암기 <span class="badge badge-neutral">${reviewCount}</span>
@@ -177,6 +182,8 @@
                   const dom = domainMap[note.domainId];
                   const wc = note.wrongCount || 1;
                   const isDouble = wc >= 2;
+                  const isRelapsed = Boolean(note.relapsedAfterMastery);
+                  const relapseCnt = Number(note.relapseCount) || 0;
                   const isMastered = note.mastery === 'mastered';
                   const options = Array.isArray(note.options) ? note.options : [];
                   const hasOptions = options.length > 0;
@@ -327,11 +334,12 @@
                   }
 
                   return `
-                    <article class="note-card ${isDouble ? 'double-wrong' : ''} ${isMastered ? 'mastered' : ''}">
+                    <article class="note-card ${isDouble ? 'double-wrong' : ''} ${isRelapsed ? 'relapsed-wrong' : ''} ${isMastered ? 'mastered' : ''}">
                       <div class="note-card-top">
                         <div class="note-badges">
                           <span class="badge badge-navy">${dom ? `영역 ${dom.number} · ${escapeHtml(dom.name)}` : '미분류'}</span>
                           ${isDouble ? `<span class="badge badge-danger">🔥 ${wc}중 오답 · 최우선 암기</span>` : ''}
+                          ${isRelapsed ? `<span class="badge badge-warning">⚠️ 암기 후 재오답${relapseCnt > 1 ? ` (${relapseCnt}회)` : ''}</span>` : ''}
                           ${note.source ? `<span class="badge badge-neutral">${escapeHtml(note.source)}</span>` : ''}
                           ${isMastered ? '<span class="badge badge-success">✅ 암기 완료</span>' : ''}
                         </div>
@@ -348,9 +356,15 @@
                       ${bodyHtml}
 
                       <div class="note-footer">
-                        <button type="button" class="btn btn-xs ${isMastered ? 'btn-secondary' : 'btn-accent'}" data-action="toggle-note-mastery" data-note-id="${escapeHtml(note.id)}">
-                          ${isMastered ? '다시 복습으로 전환' : '✓ 암기 완료 표시'}
-                        </button>
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                          <button type="button" class="btn btn-xs ${isMastered ? 'btn-secondary' : 'btn-accent'}" data-action="toggle-note-mastery" data-note-id="${escapeHtml(note.id)}">
+                            ${isMastered ? '다시 복습으로 전환' : '✓ 암기 완료 표시'}
+                          </button>
+                          <label class="relapse-toggle-label ${isRelapsed ? 'active' : ''}" title="암기('외웠음') 후 다시 틀린 문제로 체크">
+                            <input type="checkbox" data-action="toggle-note-relapsed" data-note-id="${escapeHtml(note.id)}" ${isRelapsed ? 'checked' : ''} />
+                            <span>⚠️ 암기 후 재오답</span>
+                          </label>
+                        </div>
                         <div style="display:flex;align-items:center;gap:6px;">
                           <button type="button" class="btn btn-xs btn-ghost" data-action="edit-note" data-note-id="${escapeHtml(note.id)}">
                             ${icon('edit', 'sm')} 수정
@@ -368,10 +382,18 @@
           `
           : `
             <div class="empty-state">
-              <h3>${viewState.tab === 'double' ? '아직 2중 오답 항목이 없습니다!' : '조건에 맞는 오답 노트가 없습니다'}</h3>
+              <h3>${
+                viewState.tab === 'double'
+                  ? '아직 2중 오답 항목이 없습니다!'
+                  : viewState.tab === 'relapsed'
+                  ? '아직 암기 후 재오답 항목이 없습니다!'
+                  : '조건에 맞는 오답 노트가 없습니다'
+              }</h3>
               <p>${
                 viewState.tab === 'double'
                   ? '오답 카드의 +1 버튼을 눌러 같은 문제를 2회 이상 틀리면 이곳에 자동으로 모입니다.'
+                  : viewState.tab === 'relapsed'
+                  ? "'외웠음' 표시했던 문제를 다시 틀리거나 카드 하단의 '⚠️ 암기 후 재오답'을 체크하면 이곳에 모입니다."
                   : '검색어나 필터를 초기화하거나 새 오답 노트를 등록해 보세요.'
               }</p>
               <button type="button" class="btn btn-primary" data-action="open-note-modal">${icon('plus', 'sm')} 새 오답 등록</button>

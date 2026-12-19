@@ -1395,6 +1395,11 @@ a {
   color: #FFFFFF;
 }
 
+.pill-tab.warning.active {
+  background: var(--warning);
+  color: #1F2937;
+}
+
 /* ==================== DASHBOARD ==================== */
 
 .hero-banner {
@@ -2136,8 +2141,79 @@ a {
   transition: border-color 0.15s;
 }
 
+.note-card.relapsed-wrong {
+  border-left: 4px solid var(--warning);
+}
+
 .note-card.double-wrong {
   border-left: 4px solid var(--danger);
+}
+
+.relapse-toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  transition: all 0.15s;
+}
+
+.relapse-toggle-label:hover {
+  border-color: var(--warning);
+  color: var(--text-primary);
+}
+
+.relapse-toggle-label.active {
+  background: var(--warning-soft);
+  border-color: var(--warning);
+  color: #B45309;
+}
+
+[data-theme="dark"] .relapse-toggle-label.active {
+  color: #FBBF24;
+}
+
+.relapse-toggle-label input[type="checkbox"] {
+  accent-color: var(--warning);
+  cursor: pointer;
+  margin: 0;
+}
+
+.fc-relapse-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-surface-2);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.fc-relapse-toggle-btn:hover {
+  border-color: var(--warning);
+  color: var(--text-primary);
+}
+
+.fc-relapse-toggle-btn.active {
+  background: var(--warning-soft);
+  border-color: var(--warning);
+  color: #B45309;
+}
+
+[data-theme="dark"] .fc-relapse-toggle-btn.active {
+  color: #FBBF24;
 }
 
 .note-card.mastered {

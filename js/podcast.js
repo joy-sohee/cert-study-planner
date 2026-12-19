@@ -36,7 +36,7 @@
   function computeDataSignature(exam) {
     if (!exam) return '';
     const notesSig = (exam.wrongNotes || [])
-      .map((n) => `${n.id}:${n.wrongCount}:${n.mastery}:${n.domainId}:${(n.question || '').length}:${(n.correctAnswer || '').length}:${(n.myWrongAnswer || '').length}:${(n.keyPoint || '').length}`)
+      .map((n) => `${n.id}:${n.wrongCount}:${n.mastery}:${n.relapsedAfterMastery ? 1 : 0}:${n.relapseCount || 0}:${n.domainId}:${(n.question || '').length}:${(n.correctAnswer || '').length}:${(n.myWrongAnswer || '').length}:${(n.keyPoint || '').length}`)
       .join('|');
     const dumpsSig = (exam.practiceTests || [])
       .map((t) => `${t.id}:${(t.rounds || []).join(',')}`)
@@ -54,19 +54,21 @@
       const domNotes = notes.filter((n) => n.domainId === d.id);
       const unmastered = domNotes.filter((n) => n.mastery !== 'mastered');
       const doubleWrongs = domNotes.filter((n) => (n.wrongCount || 1) >= 2);
+      const relapsedNotes = domNotes.filter((n) => Boolean(n.relapsedAfterMastery));
       const totalMistakes = domNotes.reduce((sum, n) => sum + (n.wrongCount || 1), 0);
       const weight = Number(d.weight) || 0;
 
-      // Risk score prioritizes repeated mistakes (2중 오답), unmastered count, and exam weight
+      // Risk score prioritizes repeated mistakes (2중 오답), relapsed-after-mastery, unmastered count, and exam weight
       const riskScore =
         doubleWrongs.length * 4.5 +
+        relapsedNotes.length * 3.0 +
         unmastered.length * 2.0 +
         totalMistakes * 0.8 +
         (domNotes.length > 0 ? weight * 0.08 : 0);
 
       let severity = 'safe';
       if (doubleWrongs.length >= 2 || riskScore >= 12) severity = 'critical';
-      else if (doubleWrongs.length >= 1 || unmastered.length >= 3 || riskScore >= 6) severity = 'warning';
+      else if (doubleWrongs.length >= 1 || relapsedNotes.length >= 1 || unmastered.length >= 3 || riskScore >= 6) severity = 'warning';
       else if (unmastered.length >= 1) severity = 'watch';
 
       return {
@@ -77,6 +79,7 @@
         totalNotes: domNotes.length,
         unmasteredCount: unmastered.length,
         doubleWrongCount: doubleWrongs.length,
+        relapsedCount: relapsedNotes.length,
         totalMistakes,
         riskScore: Math.round(riskScore * 10) / 10,
         severity
@@ -126,12 +129,15 @@
       });
     }
 
-    // Priority focus notes sorted by: unmastered first -> highest wrongCount -> double wrong -> weakest domain
+    // Priority focus notes sorted by: unmastered first -> relapsedAfterMastery -> highest wrongCount -> double wrong -> weakest domain
     const domRiskMap = new Map(domainAnalysis.map((d) => [d.id, d.riskScore]));
     const prioritizedNotes = notes.slice().sort((a, b) => {
       const aUnm = a.mastery !== 'mastered' ? 1 : 0;
       const bUnm = b.mastery !== 'mastered' ? 1 : 0;
       if (bUnm !== aUnm) return bUnm - aUnm; // 아직 외우지 못한(미암기) 문제 우선
+      const aRel = a.relapsedAfterMastery ? 1 : 0;
+      const bRel = b.relapsedAfterMastery ? 1 : 0;
+      if (bRel !== aRel) return bRel - aRel; // 암기 후 재오답 문항 가중치 최우선
       if ((b.wrongCount || 1) !== (a.wrongCount || 1)) return (b.wrongCount || 1) - (a.wrongCount || 1); // 틀렸음 횟수가 많은 순
       const aDouble = (a.wrongCount || 1) >= 2 ? 1 : 0;
       const bDouble = (b.wrongCount || 1) >= 2 ? 1 : 0;
@@ -279,7 +285,7 @@
       lines.push(`- **덤프 평균 정답률:** 미기록 (목표 합격선 ${targetRate}%)`);
     }
     lines.push(`- **덤프 진행 현황:** 총 ${stats.totalTestsCount}세트 중 ${stats.recordedTestsCount}세트 응시 (목표 달성 ${stats.passedTestsCount}세트)`);
-    lines.push(`- **누적 오답 노트:** 총 ${stats.totalWrongNotes}문항 (🔥 2중 이상 반복 오답 ${stats.doubleWrongCount}건 · 암기 완료 ${stats.masteredCount}건 / 암기율 ${stats.masteryPct}%)`);
+    lines.push(`- **누적 오답 노트:** 총 ${stats.totalWrongNotes}문항 (🔥 2중 이상 반복 오답 ${stats.doubleWrongCount}건${stats.relapsedCount ? ` · ⚠️ 암기 후 재오답 ${stats.relapsedCount}건` : ''} · 암기 완료 ${stats.masteredCount}건 / 암기율 ${stats.masteryPct}%)`);
     lines.push(`- **이번 브리핑 선별 문항:** ${selectedNotes.length}문항 (${excludeMastered ? "'외웠음' 표시 문항 제외됨" : "'외웠음' 문항 포함"})`);
     lines.push('');
 
@@ -323,9 +329,12 @@
         const domLabel = dom ? `영역 ${dom.number}. ${cleanCodeDisplay(dom.name)}` : '핵심 영역';
         const wrongCount = note.wrongCount || 1;
         const priorityTag = wrongCount >= 2 ? `🔥 ${wrongCount}중 오답 (최우선 집중)` : `${wrongCount}회 오답`;
+        const relapseTag = note.relapsedAfterMastery
+          ? `⚠️ 암기 후 재오답${(note.relapseCount || 0) > 1 ? ` (${note.relapseCount}회)` : ''} · `
+          : '';
         const masteryTag = note.mastery === 'mastered' ? '암기 완료' : '미암기';
 
-        lines.push(`### 문항 ${idx + 1}. [${domLabel}] ${priorityTag} · ${masteryTag}`);
+        lines.push(`### 문항 ${idx + 1}. [${domLabel}] ${priorityTag} · ${relapseTag}${masteryTag}`);
         lines.push(`- **질문:** ${cleanCodeDisplay(note.question)}`);
         lines.push(`- **정답:** ${cleanCodeDisplay(note.correctAnswer)}`);
         if ((note.myWrongAnswer || '').trim()) {

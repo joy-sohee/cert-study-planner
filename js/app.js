@@ -794,8 +794,11 @@
           const delta = Number(actionEl.dataset.delta);
           const before = exam.wrongNotes.find((n) => n.id === actionEl.dataset.noteId);
           const prevCount = before ? before.wrongCount || 1 : 1;
+          const wasMastered = before ? before.mastery === 'mastered' : false;
           global.CertStore.adjustWrongCount(actionEl.dataset.noteId, delta);
-          if (delta > 0 && prevCount === 1) {
+          if (delta > 0 && wasMastered) {
+            showToast('⚠️ 암기 후 재오답으로 체크되었습니다!', 'warning');
+          } else if (delta > 0 && prevCount === 1) {
             showToast('🔥 2중 오답(최우선 암기) 탭에 자동 분류되었습니다!', 'warning');
           }
           break;
@@ -804,8 +807,12 @@
         case 'toggle-note-mastery': {
           const targetNote = exam.wrongNotes.find((n) => n.id === actionEl.dataset.noteId);
           if (targetNote) {
-            const next = targetNote.mastery === 'mastered' ? 'review' : 'mastered';
+            const wasMastered = targetNote.mastery === 'mastered';
+            const next = wasMastered ? 'review' : 'mastered';
             global.CertStore.setNoteMastery(targetNote.id, next);
+            if (wasMastered && next === 'review') {
+              showToast('⚠️ 암기 후 재오답으로 기록되었습니다.', 'warning');
+            }
           }
           break;
         }
@@ -864,18 +871,35 @@
           }
           break;
 
-        case 'fc-mark-again':
+        case 'fc-toggle-relapsed':
+          e.stopPropagation();
+          global.CertStore.toggleNoteRelapsed(actionEl.dataset.noteId);
+          break;
+
+        case 'fc-mark-again': {
+          const before = exam.wrongNotes.find((n) => n.id === actionEl.dataset.noteId);
+          const wasMastered = before ? before.mastery === 'mastered' : false;
           global.CertStore.setNoteMastery(actionEl.dataset.noteId, 'review');
           global.ViewFlashcards.stepCard(global.CertStore.getActiveExam(), 1);
           renderActiveView();
+          if (wasMastered) {
+            showToast('⚠️ 암기 후 재오답으로 기록되었습니다.', 'warning');
+          }
           break;
+        }
 
-        case 'fc-mark-wrong':
+        case 'fc-mark-wrong': {
+          const before = exam.wrongNotes.find((n) => n.id === actionEl.dataset.noteId);
+          const wasMastered = before ? before.mastery === 'mastered' : false;
           global.CertStore.adjustWrongCount(actionEl.dataset.noteId, 1);
           global.ViewFlashcards.stepCard(global.CertStore.getActiveExam(), 1);
           renderActiveView();
-          showToast('🔥 오답 횟수 +1 (2중 오답 우선 암기에 반영)', 'warning');
+          showToast(
+            wasMastered ? '⚠️ 암기 후 재오답 +1 (최우선 암기에 반영)' : '🔥 오답 횟수 +1 (2중 오답 우선 암기에 반영)',
+            'warning'
+          );
           break;
+        }
 
         case 'fc-mark-mastered':
           global.ViewFlashcards.viewState.flipped = false;
@@ -961,6 +985,9 @@
           global.ViewWrongNotes.viewState.sort = target.value;
           renderActiveView();
           break;
+        case 'toggle-note-relapsed':
+          global.CertStore.setNoteRelapsed(target.dataset.noteId, target.checked);
+          break;
         case 'fc-domain-filter':
           global.ViewFlashcards.viewState.domainId = target.value;
           global.ViewFlashcards.resetPosition();
@@ -1035,17 +1062,25 @@
         global.ViewFlashcards.stepCard(exam, -1);
         renderActiveView();
       } else if (e.key === '1' && curCard) {
+        const wasMastered = curCard.mastery === 'mastered';
         global.CertStore.setNoteMastery(curCard.id, 'review');
         global.ViewFlashcards.stepCard(global.CertStore.getActiveExam(), 1);
         renderActiveView();
+        if (wasMastered) {
+          showToast('⚠️ 암기 후 재오답으로 기록되었습니다.', 'warning');
+        }
       } else if (e.key === '2' && curCard) {
         global.ViewFlashcards.viewState.flipped = false;
         global.ViewFlashcards.clearSelection();
         global.CertStore.setNoteMastery(curCard.id, 'mastered');
       } else if (e.key === '3' && curCard) {
+        const wasMastered = curCard.mastery === 'mastered';
         global.CertStore.adjustWrongCount(curCard.id, 1);
         global.ViewFlashcards.stepCard(global.CertStore.getActiveExam(), 1);
         renderActiveView();
+        if (wasMastered) {
+          showToast('⚠️ 암기 후 재오답 +1 (최우선 암기에 반영)', 'warning');
+        }
       }
     });
   }
@@ -1079,7 +1114,7 @@
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!hadController || refreshing) return;
-        const reloadKey = 'certprep_sw_reloaded_v19';
+        const reloadKey = 'certprep_sw_reloaded_v20';
         try {
           if (sessionStorage.getItem(reloadKey)) return;
           sessionStorage.setItem(reloadKey, '1');

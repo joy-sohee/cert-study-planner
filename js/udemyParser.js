@@ -500,6 +500,7 @@
         matchedNoteId: matchedNote ? matchedNote.id : null,
         matchedNoteTitle: matchedNote ? matchedNote.question : '',
         matchedNoteWrongCount: matchedNote ? matchedNote.wrongCount || 1 : 0,
+        matchedNoteMastered: Boolean(matchedNote && matchedNote.mastery === 'mastered'),
         // Editable flags for import preview
         includeInImport: !isCorrect,
         mergeWithExisting: Boolean(matchedNote)
@@ -512,6 +513,7 @@
     const wrongCount = total - correctCount;
     const accuracyPct = total > 0 ? Math.round((correctCount / total) * 1000) / 10 : 0;
     const repeatWrongCount = items.filter((it) => !it.isCorrect && it.matchedNoteId).length;
+    const relapsedWrongCount = items.filter((it) => !it.isCorrect && it.matchedNoteMastered).length;
     const newWrongCount = items.filter((it) => !it.isCorrect && !it.matchedNoteId).length;
 
     const domainBreakdown = (exam && exam.domains ? exam.domains : []).map((d, idx) => {
@@ -542,6 +544,7 @@
         wrongCount,
         accuracyPct,
         repeatWrongCount,
+        relapsedWrongCount,
         newWrongCount,
         domainBreakdown,
         weakDomains

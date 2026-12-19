@@ -1114,7 +1114,7 @@
       let refreshing = false;
       navigator.serviceWorker.addEventListener('controllerchange', () => {
         if (!hadController || refreshing) return;
-        const reloadKey = 'certprep_sw_reloaded_v20';
+        const reloadKey = 'certprep_sw_reloaded_v21';
         try {
           if (sessionStorage.getItem(reloadKey)) return;
           sessionStorage.setItem(reloadKey, '1');

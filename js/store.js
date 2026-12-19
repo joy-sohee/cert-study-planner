@@ -245,9 +245,9 @@
         }
       });
 
-      const is631Plan =
+      const is633Plan =
         (Array.isArray(cad.practiceTests) && cad.practiceTests.length >= 12) ||
-        Boolean(cad.description && cad.description.includes('631문항')) ||
+        Boolean(cad.description && (cad.description.includes('631문항') || cad.description.includes('633문항'))) ||
         existingSchedule.some(
           (d) =>
             d &&
@@ -256,7 +256,7 @@
         );
 
       let targetFutureTemplates;
-      if (is631Plan) {
+      if (is633Plan) {
         const flashReview16 = undone16.find((t) => t && t.text && t.text.includes('오답노트·플래시카드'));
         const flashReviewText = flashReview16
           ? flashReview16.text
@@ -304,7 +304,7 @@
             memo: '',
             tasks: [
               { id: 't-1219-1', text: '[강의A] Exam 6 (124문항) 2회독 속도전 + 취약 영역 2중 오답 복습 (★강의A 2회독 완주!)', done: false },
-              { id: 't-1219-2', text: '[강의B] Additional 3: DEC 2026 Australia (11문항) 2회독 속도전 + 2중 오답 복습', done: false }
+              { id: 't-1219-2', text: '[강의B] Additional 3: DEC 2026 Australia (13문항) 2회독 속도전 + 2중 오답 복습', done: false }
             ]
           },
           {
@@ -333,7 +333,7 @@
             memo: '',
             tasks: [
               { id: 't-1221-1', text: '오전 10:00 맞춰 최종 모의고사 리허설 ([강의B] Real Exam 3 60문항 90분 엄수)', done: false },
-              { id: 't-1221-2', text: '[강의B] Additional 2: DEC 2026 Australia (60문항) 2회독 (★전체 631문항 2회독 완주!)', done: false },
+              { id: 't-1221-2', text: '[강의B] Additional 2: DEC 2026 Australia (60문항) 2회독 (★전체 633문항 2회독 완주!)', done: false },
               { id: 't-1221-3', text: '전 세트 정답률 90% 이상 도달 확인 & 2중·3중 다회 오답 정리', done: false }
             ]
           },
@@ -401,8 +401,8 @@
       cad.schedule = [...preservedPast, day16, ...nextFuture].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
       cad.targetDateTime = freshCad.targetDateTime;
       cad.endDate = freshCad.endDate;
-      if (is631Plan) {
-        cad.description = '12/17 재조정(12/23 시험 · 12/16 휴식 이월) · 유데미 12세트(631문항) 2회독 + 다회 오답 집중 3회독';
+      if (is633Plan) {
+        cad.description = '12/17 재조정(12/23 시험 · 12/16 휴식 이월) · 유데미 12세트(633문항) 2회독 + 다회 오답 집중 3회독';
       } else {
         cad.description = freshCad.description;
       }
@@ -417,6 +417,54 @@
     return changed;
   }
 
+  function normalizeAdditional3Count(data) {
+    if (!data || !Array.isArray(data.exams)) return false;
+    const cad = data.exams.find((e) => e.id === 'exam-servicenow-cad');
+    if (!cad) return false;
+    let fixed = false;
+
+    if (Array.isArray(cad.practiceTests)) {
+      cad.practiceTests.forEach((pt) => {
+        if (pt && (pt.id === 'pt-b6' || (pt.name && pt.name.includes('Additional 3'))) && pt.totalQuestions === 11) {
+          pt.totalQuestions = 13;
+          fixed = true;
+        }
+      });
+    }
+    if (Array.isArray(cad.udemyCourses)) {
+      cad.udemyCourses.forEach((uc) => {
+        if (uc && typeof uc.title === 'string' && uc.title.includes('311문항')) {
+          uc.title = uc.title.replace(/311문항/g, '313문항');
+          fixed = true;
+        }
+      });
+    }
+    if (typeof cad.description === 'string' && cad.description.includes('631문항')) {
+      cad.description = cad.description.replace(/631문항/g, '633문항');
+      fixed = true;
+    }
+    if (Array.isArray(cad.schedule)) {
+      cad.schedule.forEach((d) => {
+        if (!d || !Array.isArray(d.tasks)) return;
+        d.tasks.forEach((t) => {
+          if (!t || typeof t.text !== 'string') return;
+          let nextText = t.text;
+          if (nextText.includes('Additional 3') && nextText.includes('11문항')) {
+            nextText = nextText.replace(/11문항/g, '13문항');
+          }
+          if (nextText.includes('631문항')) {
+            nextText = nextText.replace(/631문항/g, '633문항');
+          }
+          if (nextText !== t.text) {
+            t.text = nextText;
+            fixed = true;
+          }
+        });
+      });
+    }
+    return fixed;
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -427,8 +475,12 @@
             parsed.activeExamId = parsed.exams[0].id;
           }
           // Migrate ServiceNow CAD plan while preserving ALL user progress, wrongNotes & practiceTests!
-          if (migrateCadPlanIfNeeded(parsed)) {
+          const didMigrate = migrateCadPlanIfNeeded(parsed);
+          const didNormalize = normalizeAdditional3Count(parsed);
+          if (didMigrate) {
             parsed.updatedAt = new Date().toISOString();
+          }
+          if (didMigrate || didNormalize) {
             saveState(parsed);
           }
           return parsed;
@@ -481,6 +533,7 @@
       exams: remoteState.exams
     };
     const didMigrate = migrateCadPlanIfNeeded(state);
+    normalizeAdditional3Count(state);
     if (didMigrate) {
       state.updatedAt = new Date().toISOString();
     }
